@@ -461,9 +461,9 @@ html.kiosk .sd-list { scrollbar-width: auto; }
 body.k-mini .bnet-item .pie { width: 48px; height: 48px; }
 body.k-mini .bnet-item .pie > span { width: 36px; height: 36px; font-size: .8rem; }
 @media (max-width: 900px) { .banner .bnet { flex-basis: 100%; justify-content: flex-start; } }
-/* analogue clock, left of the pies */
+/* analogue clock, right of the pies */
 .banner .bnet { align-items: center; }
-.aclock { width: 84px; height: 84px; flex: none; margin-right: .2rem; }
+.aclock { width: 84px; height: 84px; flex: none; margin-left: .2rem; }
 .aclock svg { display: block; width: 100%; height: 100%; }
 .aclock .face { fill: var(--card); stroke: var(--line); stroke-width: 2; }
 .aclock .mn { stroke: var(--muted); stroke-width: 1; opacity: .6; }

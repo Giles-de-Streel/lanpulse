@@ -215,7 +215,7 @@ function renderBannerNet(core) {
     return `<button type="button" class="bnet-item ${esc(i.status)}" data-item="${esc(i.id)}" title="${esc(tip)}" style="--share:${up.toFixed(4)}">
       <span class="pie" aria-hidden="true"><span>${mid}</span></span><b>${esc(i.name)}</b></button>`;
   }).join("");
-  el.prepend(analogClock());       // analogue clock to the left of the pies
+  el.append(analogClock());        // analogue clock to the right of the pies
 }
 
 // Analogue clock: one SVG face and one timer, kept across re-renders. Shows this PC's time, like the digital clock.
