@@ -16,6 +16,10 @@
       try { t = q || localStorage.getItem("lp-theme"); } catch (e) { t = q; }
       if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       document.documentElement.dataset.theme = t;
+      // text size: ?size=s|m|l|xl, else the saved choice, else normal
+      var z = new URLSearchParams(location.search).get("size");
+      try { z = z || localStorage.getItem("lp-size"); } catch (e) {}
+      document.documentElement.dataset.size = /^(s|m|l|xl)$/.test(z || "") ? z : "m";
       if (/[?&]kiosk/.test(location.search)) document.documentElement.classList.add("kiosk");
     })();
     // wall screen watchdog: if the dashboard script never got going (a broken update, a failed load),
@@ -37,6 +41,12 @@
       <fieldset id="theme-switch" class="theme-switch" aria-label="Colour theme">
         <label><input type="radio" name="theme" value="light"> Light</label>
         <label><input type="radio" name="theme" value="dark"> Dark</label>
+      </fieldset>
+      <fieldset id="size-switch" class="theme-switch size-switch" aria-label="Text size">
+        <label title="Small text"><input type="radio" name="size" value="s" aria-label="Small text"> <span style="font-size:.8em">A</span></label>
+        <label title="Normal text"><input type="radio" name="size" value="m" aria-label="Normal text"> A</label>
+        <label title="Large text"><input type="radio" name="size" value="l" aria-label="Large text"> <span style="font-size:1.2em">A</span></label>
+        <label title="Extra large text"><input type="radio" name="size" value="xl" aria-label="Extra large text"> <span style="font-size:1.4em">A</span></label>
       </fieldset>
       <a id="admin-link" class="admin-link" href="./?admin&amp;from=kiosk" hidden>Admin sign-in</a>
       <span id="updated"></span>
