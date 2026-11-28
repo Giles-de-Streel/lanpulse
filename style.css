@@ -415,8 +415,21 @@ body.kiosk .theme-switch { font-size: .75rem; opacity: .85; }
 .guess { font-style: italic; }
 .reported { opacity: .85; }
 .name-key { margin-top: -.3rem; }
-#box-ips { margin: .15rem 0 0; color: var(--muted); font-size: .85rem; }
-#box-ips b { color: var(--text); font-weight: 600; }
+/* monitoring box name and addresses: centred in the header (brand | box IPs | controls) */
+@media (min-width: 901px) {
+  header:has(#box-ips:not([hidden])) { display: grid; grid-template-columns: 1fr auto 1fr; }
+  header:has(#box-ips:not([hidden])) .right { justify-self: end; }
+}
+.box-ips { text-align: center; padding: .35rem 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.box-ips .bi-label { font-size: .8rem; color: var(--muted); }
+.box-ips .bi-label b { color: var(--text); font-weight: 600; }
+.box-ips .bi-list { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem 1.1rem; }
+.box-ips .bi-ip .mono { font-size: 1.15rem; font-weight: 700; color: var(--text); }
+.box-ips .bi-ip.main .mono { color: #0f766e; }
+:root[data-theme="dark"] .box-ips .bi-ip.main .mono { color: #7fd6cb; }
+.box-ips .bi-ip small { color: var(--muted); font-size: .8rem; }
+body.k-mini .box-ips .bi-ip .mono { font-size: 1rem; }
+@media (max-width: 900px) { header { flex-wrap: wrap; } .box-ips { order: 3; flex-basis: 100%; } }
 .sd-sort { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: 0 0 .45rem; font-size: .8rem; color: var(--muted); }
 .sd-sort button { font: inherit; padding: .12rem .55rem; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
 .sd-sort button:hover { background: var(--line); }

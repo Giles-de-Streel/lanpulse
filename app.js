@@ -441,9 +441,10 @@ function renderBoxIps(box) {
   const ips = (box && box.ips) || [];
   el.hidden = !ips.length;
   if (!ips.length) return;
-  el.innerHTML = `Monitoring box <b>${esc(box.hostname || "")}</b> · ` + ips.map((x) =>
-    `<span class="mono" title="${esc(x.dev)}${x.main ? " · main connection" : " · backup"}">${esc(x.ip)}</span> ` +
-    `<span class="help">(${esc(x.kind)}${ips.length > 1 && !x.main ? ", backup" : ""})</span>`).join(" · ");
+  // middle of the header: a small label line, then the addresses large enough to read across a room
+  el.innerHTML = `<div class="bi-label">Monitoring box <b>${esc(box.hostname || "")}</b></div><div class="bi-list">` + ips.map((x) =>
+    `<span class="bi-ip${x.main ? " main" : ""}" title="${esc(x.dev)}${x.main ? " · main connection" : " · backup"}"><span class="mono">${esc(x.ip)}</span> ` +
+    `<small>${esc(x.kind)}${ips.length > 1 && !x.main ? ", backup" : ""}</small></span>`).join("") + `</div>`;
 }
 
 // Devices column (right of the tiles): only devices online now, new ones first, then by address.
