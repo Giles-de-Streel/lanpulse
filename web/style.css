@@ -9,8 +9,12 @@
 :root[data-theme="dark"] { color-scheme: dark;
   --bg: #0f1419; --card: #182028; --text: #e6edf3; --muted: #9aa7b4; --line: #2a3540;
   --up-bg: #0f2a1a; --down-bg: #33161a; --pending-bg: #33270f; }
+/* text size: chosen with the A A A A switch; everything is sized in rem, so it all scales */
+:root[data-size="s"] { font-size: 87.5%; }
+:root[data-size="l"] { font-size: 115%; }
+:root[data-size="xl"] { font-size: 130%; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+body { margin: 0; font: 1rem/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
        background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
 header, main, footer { width: min(1600px, 100% - 2rem); margin: 0 auto; }
 body.kiosk header, body.kiosk main, body.kiosk footer { width: calc(100% - 2.5rem); }
@@ -74,7 +78,7 @@ menu { display: flex; justify-content: flex-end; gap: .5rem; padding: 0; margin:
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 
 /* wall-screen mode: bigger text, no settings */
-body.kiosk { font-size: 19px; }
+body.kiosk { font-size: 1.1875rem; }
 body.kiosk #open-settings, body.kiosk footer a { display: none; }
 body.kiosk .tiles { grid-template-columns: repeat(auto-fill, minmax(max(300px, calc((100% - 1.4rem) / 3)), 1fr)); }
 
@@ -393,6 +397,9 @@ body.k-mini .sd-row { padding: .2rem 0; font-size: .85rem; }
 .theme-switch input { margin: 0; accent-color: #0f766e; }
 .theme-switch label:has(input:checked) { background: var(--card); color: var(--text); font-weight: 600; }
 body.kiosk .theme-switch { font-size: .75rem; opacity: .85; }
+.size-switch label { padding: .25rem .5rem; line-height: 1; }
+.size-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.size-switch label:has(input:focus-visible) { outline: 2px solid #0f766e; outline-offset: -2px; }
 
 /* details pop-up for tiles and alerts */
 .more-btn { margin-top: .35rem; padding: .15rem .6rem; font-size: .8rem; border-radius: 99px; }

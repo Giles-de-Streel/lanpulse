@@ -751,6 +751,15 @@ for (const r of document.querySelectorAll("#theme-switch input")) {
     if (KIOSK) requestAnimationFrame(fitKiosk);
   });
 }
+// Text size switch: also remembered in this browser
+for (const r of document.querySelectorAll("#size-switch input")) {
+  r.checked = r.value === document.documentElement.dataset.size;
+  r.addEventListener("change", () => {
+    document.documentElement.dataset.size = r.value;
+    try { localStorage.setItem("lp-size", r.value); } catch { /* private mode */ }
+    if (KIOSK) requestAnimationFrame(fitKiosk);
+  });
+}
 refresh();
 setInterval(refresh, REFRESH_MS);
 setInterval(() => { const u = $("#updated"); if (u.dataset.t) u.textContent = `Updated ${ago(u.dataset.t)}${u.dataset.s || ""}`; }, 15_000);
