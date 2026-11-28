@@ -20,6 +20,10 @@
       var z = new URLSearchParams(location.search).get("size");
       try { z = z || localStorage.getItem("lp-size"); } catch (e) {}
       document.documentElement.dataset.size = /^(s|m|l|xl)$/.test(z || "") ? z : "m";
+      // high contrast: ?contrast=high|normal, else the saved choice
+      var c = new URLSearchParams(location.search).get("contrast");
+      try { c = c || localStorage.getItem("lp-contrast"); } catch (e) {}
+      if (c === "high") document.documentElement.dataset.contrast = "high";
       if (/[?&]kiosk/.test(location.search)) document.documentElement.classList.add("kiosk");
     })();
     // wall screen watchdog: if the dashboard script never got going (a broken update, a failed load),
@@ -48,6 +52,8 @@
         <label title="Large text"><input type="radio" name="size" value="l" aria-label="Large text"> <span style="font-size:1.2em">A</span></label>
         <label title="Extra large text"><input type="radio" name="size" value="xl" aria-label="Extra large text"> <span style="font-size:1.4em">A</span></label>
       </fieldset>
+      <button type="button" id="contrast-btn" class="theme-switch contrast-btn" aria-pressed="false" title="High contrast: black and white with stronger colours">◐ Contrast</button>
+      <button type="button" id="pause-btn" class="pause-btn" hidden title="Stop the wall screen refreshing and paging while you look at it">⏸ Pause</button>
       <a id="admin-link" class="admin-link" href="./?admin&amp;from=kiosk" hidden>Admin sign-in</a>
       <span id="updated"></span>
       <span id="admin-bar" hidden></span>

@@ -15,6 +15,11 @@ function viewHref(view) {
   return `./?${p}`;
 }
 const REFRESH_MS = 30_000;
+// Wall screen pause: no refreshing, paging or self-updating while someone is looking. Resumes by
+// itself after PAUSE_MS so a forgotten pause can't leave the screen frozen.
+const PAUSE_MS = 10 * 60_000;
+const PAUSE = { until: 0, timer: null };
+const paused = () => Date.now() < PAUSE.until;
 const STALE_MS = 3 * 60_000;
 
 // ---------------------------------------------------------------- settings
@@ -452,11 +457,26 @@ function renderBoxIps(box) {
 // sort order for the devices column: auto (new first, then busiest or by IP), name, ip, mac; remembered
 let sideSort = (() => { try { return localStorage.getItem("lp-side-sort") || "auto"; } catch { return "auto"; } })();
 let sideX = null;
+let sideQ = "";                                                  // devices column search (not on the wall screen)
+const sideHay = (d) => [d.name, d.hint, d.vendor, d.ip, d.mac, d.link?.node].filter(Boolean).join(" ").toLowerCase();
+function filterSide() {
+  const list = $("#side .sd-list");
+  if (!list) return;
+  const q = sideQ.trim().toLowerCase();
+  let n = 0;
+  for (const li of list.querySelectorAll(".sd-row")) { const ok = !q || li.dataset.q.includes(q); li.hidden = !ok; n += ok; }
+  const none = $("#sd-none");
+  if (none) none.hidden = !q || n > 0;
+  const c = $("#sd-count");
+  if (c) c.textContent = q ? `${n} match${n === 1 ? "" : "es"}` : "";
+}
 const sortTier = (d) => (d.name ? 0 : d.hint ? 1 : 2);          // named, then guessed, then unknown
 const sortName = (d) => d.name || d.hint || d.vendor || "";
 function renderSide(x) {
   sideX = x;
   const side = $("#side");
+  // the panel is rebuilt every refresh: keep the search box focused, with the cursor where it was
+  const qEl = $("#sd-q"), focused = qEl && document.activeElement === qEl, caret = focused ? qEl.selectionStart : 0;
   const all = (x.devices || x.clients) ? mergedDevices(x) : [];
   document.body.classList.toggle("has-side", all.length > 0);
   side.hidden = !all.length;
@@ -481,14 +501,18 @@ function renderSide(x) {
   const nw = live.filter((d) => d.new).length;
   const href = viewHref("devices"), tgt = KIOSK ? "" : ` target="_blank" rel="noopener"`;
   side.innerHTML = `<h2><a href="${href}"${tgt}>Devices</a><span class="help">${live.length} online now${nw ? ` · ${nw} new` : ""}${byUsage && mode === "auto" ? " · busiest first" : ""}</span></h2>${sortBar}
-    <ul class="sd-list">${live.length ? "" : `<li class="help">No devices online right now</li>`}${live.map((d) => `<li class="sd-row${d.online ? "" : " off"}" data-tip="${esc(clueText(d))}">
+    ${KIOSK ? "" : `<div class="sd-search"><input id="sd-q" type="search" placeholder="Search name, IP, MAC, maker…" autocomplete="off" aria-label="Search devices" value="${esc(sideQ)}"><span id="sd-count" class="help"></span></div>`}
+    <ul class="sd-list">${live.length ? "" : `<li class="help">No devices online right now</li>`}${KIOSK ? "" : `<li id="sd-none" class="help" hidden>No online device matches. <a href="${href}"${tgt}>Search all devices ↗</a></li>`}${live.map((d) => `<li class="sd-row${d.online ? "" : " off"}" data-q="${esc(sideHay(d))}" data-tip="${esc(clueText(d))}">
       <span class="sdot ${d.online ? "up" : ""}"></span>
       <span class="sd-name">${devLabel(d)}${renameBtn(d)}${d.new ? ` <span class="chip warn">new</span>` : ""}${d.this_box ? ` <span class="chip">this box</span>` : ""}</span>
       <span class="sd-ip">${esc(d.ip || "")}</span>${d.link || d.mac ? `<span class="sd-link"><span>${d.link ? linkText(d.link) : ""}</span><span class="sd-mac mono">${esc((d.mac || "").toUpperCase())}</span></span>` : ""}${byUsage ? `<span class="sd-use">${usageHtml(d.usage, top)}</span>` : ""}</li>`).join("")}</ul>
     <a class="sd-more" href="${href}"${tgt}>All devices, including offline ↗</a>`;
+  filterSide();
+  if (focused) { const n = $("#sd-q"); n.focus(); n.setSelectionRange(caret, caret); }
   return true;
 }
 
+document.addEventListener("input", (e) => { if (e.target.id === "sd-q") { sideQ = e.target.value; filterSide(); } });
 document.addEventListener("click", (e) => {
   const b = e.target.closest("#side [data-sort]");
   if (!b || !sideX) return;
@@ -590,7 +614,7 @@ function fitKiosk() {
     p.textContent = `Problems page ${kioskState.page + 1} of ${pages.length}`;
   };
   show();
-  if (pages.length > 1) kioskState.timer = setInterval(() => { kioskState.page = (kioskState.page + 1) % pages.length; show(); }, KIOSK_PAGE_MS);
+  if (pages.length > 1) kioskState.timer = setInterval(() => { if (paused()) return; kioskState.page = (kioskState.page + 1) % pages.length; show(); }, KIOSK_PAGE_MS);
 }
 
 if (KIOSK) addEventListener("resize", () => requestAnimationFrame(fitKiosk));
@@ -712,6 +736,7 @@ function renderError(err) {
 }
 
 async function refresh() {
+  if (paused()) return;
   try { render(await PROVIDERS[settings.source].load(settings)); }
   catch (e) { renderError(e); }
 }
@@ -760,6 +785,38 @@ for (const r of document.querySelectorAll("#size-switch input")) {
     if (KIOSK) requestAnimationFrame(fitKiosk);
   });
 }
+// High contrast on/off: remembered in this browser
+const contrastBtn = $("#contrast-btn");
+const showContrast = () => contrastBtn.setAttribute("aria-pressed", String(document.documentElement.dataset.contrast === "high"));
+showContrast();
+contrastBtn.addEventListener("click", () => {
+  const on = document.documentElement.dataset.contrast !== "high";
+  if (on) document.documentElement.dataset.contrast = "high"; else delete document.documentElement.dataset.contrast;
+  try { localStorage.setItem("lp-contrast", on ? "high" : "normal"); } catch { /* private mode */ }
+  showContrast();
+});
+
+// Pause button (wall screen only)
+const pauseBtn = $("#pause-btn");
+function showPause() {
+  const on = paused();
+  pauseBtn.classList.toggle("on", on);
+  document.body.classList.toggle("paused", on);
+  pauseBtn.setAttribute("aria-pressed", String(on));
+  pauseBtn.textContent = on ? `▶ Resume (paused, ${Math.max(1, Math.ceil((PAUSE.until - Date.now()) / 60_000))} min left)` : "⏸ Pause";
+}
+function setPaused(on) {
+  clearInterval(PAUSE.timer);
+  PAUSE.until = on ? Date.now() + PAUSE_MS : 0;
+  if (on) PAUSE.timer = setInterval(() => { if (paused()) showPause(); else setPaused(false); }, 15_000);
+  else refresh();                          // catch up straight away
+  showPause();
+}
+if (KIOSK && !VIEW) {
+  pauseBtn.hidden = false;
+  pauseBtn.addEventListener("click", () => setPaused(!paused()));
+}
+
 refresh();
 setInterval(refresh, REFRESH_MS);
 setInterval(() => { const u = $("#updated"); if (u.dataset.t) u.textContent = `Updated ${ago(u.dataset.t)}${u.dataset.s || ""}`; }, 15_000);
@@ -1409,11 +1466,13 @@ function renderView(snap) {
     v.innerHTML = `
       <div class="view-bar">${back}
         <input id="v-q" type="search" placeholder="${VIEW === "history" ? "Search by device or check name…" : "Search name, IP, MAC, maker, access point…"}" autocomplete="off">
+        ${FROM_KIOSK_VIEW ? "" : `<button type="button" id="v-csv" class="ghost" title="Download what's shown below as a spreadsheet file">⬇ CSV</button>`}
         <div class="chips" id="v-filters">${filters.map(([k, l]) => `<button class="chip${k === viewState.filter ? " on" : ""}" data-f="${k}">${l} <span></span></button>`).join("")}</div>
       </div>
       <div id="v-summary"></div>
       <div id="v-table"></div>
       ${FROM_KIOSK_VIEW ? `<p class="help">Returns to the wall screen by itself after 5 minutes.</p>` : ""}`;
+    $("#v-csv")?.addEventListener("click", downloadCsv);
     $("#v-q").addEventListener("input", (e) => { viewState.q = e.target.value.toLowerCase(); renderView(LAST_SNAP); });
     $("#v-filters").addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
@@ -1430,6 +1489,27 @@ function renderView(snap) {
   }
   (VIEW === "wifi" ? viewWifi : VIEW === "history" ? viewHistory : viewDevices)(x);
 }
+
+// CSV of what the current detail page shows (after search, filter and sort). Each view sets CSV.
+let CSV = { name: "", head: [], rows: [] };
+function csvCell(v) {
+  let t = v == null ? "" : String(v);
+  // device-reported names could start a spreadsheet formula: make them plain text
+  if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t;
+  return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+}
+function downloadCsv() {
+  const text = [CSV.head, ...CSV.rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" }));   // BOM: Excel reads UTF-8
+  const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  a.download = `lanpulse-${CSV.name}-${day}.csv`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+const isoOrEmpty = (t) => (t ? new Date(t).toISOString() : "");
 
 function sortable(cols, rows, render) {
   // cols: [key, label, valueFn]; clicking a header sorts by it
@@ -1575,6 +1655,11 @@ function viewDevices(x) {
       <td>${d.link?.rssi != null ? `<span class="${d.link.rssi < weakAt ? "weak" : ""}">${Math.round(d.link.rssi)} dBm</span>` : ""}</td>
       ${withUse ? `<td class="dt-wrap">${usageHtml(d.usage, top)}</td>` : ""}
       <td class="dt-seen">${esc(d.last_seen ? ago(d.last_seen) : "")}<div class="dt-sub">${d.first_seen ? `first ${esc(ago(d.first_seen))}` : ""}</div></td></tr>`);
+  CSV = { name: "devices",                  // rows is now in the order shown
+    head: ["Online", "Name", "Name source", "Looks like", "Maker", "IP", "MAC", "Connection", "Access point", "Band (GHz)", "Signal (dBm)", "New", "First seen", "Last seen"],
+    rows: rows.map((d) => [d.online ? "yes" : "no", d.name || d.hint || "", d.name ? (d.named ? "you" : "reported") : d.hint ? "guess" : "",
+      d.name && d.hint ? d.hint : "", d.vendor || "", d.ip || "", (d.mac || "").toUpperCase(), d.link?.type || "", d.link?.node || "",
+      d.link?.band ?? "", d.link?.rssi != null ? Math.round(d.link.rssi) : "", d.new ? "yes" : "", isoOrEmpty(tsOf(d.first_seen)), isoOrEmpty(tsOf(d.last_seen))]) };
 }
 
 function viewWifi(x) {
@@ -1622,6 +1707,9 @@ function viewWifi(x) {
       <td class="sigcell">${bar(c.link.rssi)} ${c.link.rssi != null ? `${Math.round(c.link.rssi)} dBm` : `<span class="help">not reported</span>`}</td>
       <td>${r ? `<span class="rate ${r[1]}">${r[2]}</span>` : ""}</td>${hasRate ? `<td>${c.link.rate_mbps ? `${Math.round(c.link.rate_mbps)} Mbps` : ""}</td>` : ""}</tr>`;
   });
+  CSV = { name: "wifi-signal", head: ["Device", "IP", "MAC", "Access point", "Band (GHz)", "Signal (dBm)", "Rating", "Link speed (Mbps)"],
+    rows: rows.map((c) => [c.name || "", c.ip || "", (c.mac || "").toUpperCase(), c.link.node || "", c.link.band ?? "",
+      c.link.rssi != null ? Math.round(c.link.rssi) : "", rate(c.link.rssi)?.[2] || "", c.link.rate_mbps ? Math.round(c.link.rate_mbps) : ""]) };
 }
 
 // ---------------------------------------------------------------- History page (?view=history)
@@ -1710,6 +1798,8 @@ function viewHistory(x) {
       : { t: c.t, s: c.s === "up" ? "up" : c.s === "down" ? "down" : "warn", name: c.name,
         text: `${label[c.from] || c.from} → ${label[c.s] || c.s}${c.msg ? `: ${c.msg}` : ""}` }),
   ].filter((e) => Date.parse(e.t) >= from && (!q || e.name.toLowerCase().includes(q))).sort((a, b) => b.t.localeCompare(a.t));
+  CSV = { name: `history-${days}d`, head: ["When", "Check", "What", "Details"],
+    rows: ev.map((e) => [new Date(e.t).toISOString(), e.name, { down: "outage", up: "recovered", restart: "box", warn: "needs a look", maintenance: "maintenance" }[e.s] || e.s, e.text]) };
 
   // speed tests and newly seen devices in the range
   // Speedtest Tracker times are UTC without a zone marker; tsOf() reads them as UTC
@@ -1775,7 +1865,7 @@ if (KIOSK && !VIEW) {
       const key = now.join("|");
       if (first === null) { first = key; return; }
       if (key === first) { changedOnce = false; return; }
-      if (changedOnce) location.reload();                  // changed on two checks in a row
+      if (changedOnce && !paused()) location.reload();                  // changed on two checks in a row
       changedOnce = true;
     } catch { /* offline */ }
   };
