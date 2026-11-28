@@ -215,6 +215,33 @@ function renderBannerNet(core) {
     return `<button type="button" class="bnet-item ${esc(i.status)}" data-item="${esc(i.id)}" title="${esc(tip)}" style="--share:${up.toFixed(4)}">
       <span class="pie" aria-hidden="true"><span>${mid}</span></span><b>${esc(i.name)}</b></button>`;
   }).join("");
+  el.prepend(analogClock());       // analogue clock to the left of the pies
+}
+
+// Analogue clock: one SVG face and one timer, kept across re-renders. Shows this PC's time, like the digital clock.
+const ANALOG = { el: null };
+function analogClock() {
+  if (ANALOG.el) return ANALOG.el;
+  const ticks = Array.from({ length: 60 }, (_, k) =>
+    `<line class="${k % 5 ? "mn" : "hr"}" x1="50" y1="${k % 5 ? 6 : 5}" x2="50" y2="${k % 15 ? (k % 5 ? 9 : 13) : 16}" transform="rotate(${k * 6} 50 50)"/>`).join("");
+  const el = ANALOG.el = document.createElement("div");
+  el.className = "aclock";
+  el.setAttribute("role", "img");
+  el.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="face" cx="50" cy="50" r="47"/>${ticks}
+    <line class="h" x1="50" y1="56" x2="50" y2="27"/><line class="m" x1="50" y1="58" x2="50" y2="14"/>
+    <line class="s" x1="50" y1="62" x2="50" y2="11"/><circle class="hub" cx="50" cy="50" r="3"/></svg>`;
+  const [h, m, s] = ["h", "m", "s"].map((c) => el.querySelector("." + c));
+  const tick = () => {
+    const n = new Date(), sec = n.getSeconds(), min = n.getMinutes() + sec / 60, hr = (n.getHours() % 12) + min / 60;
+    h.setAttribute("transform", `rotate(${hr * 30} 50 50)`);
+    m.setAttribute("transform", `rotate(${min * 6} 50 50)`);
+    s.setAttribute("transform", `rotate(${sec * 6} 50 50)`);
+    el.setAttribute("aria-label", n.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
+  };
+  tick();
+  // line up with the start of each second so the second hand moves together with the digital clock
+  setTimeout(() => { tick(); setInterval(tick, 1000); }, 1000 - (Date.now() % 1000));
+  return el;
 }
 
 function render(snap) {

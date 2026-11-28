@@ -461,6 +461,18 @@ html.kiosk .sd-list { scrollbar-width: auto; }
 body.k-mini .bnet-item .pie { width: 48px; height: 48px; }
 body.k-mini .bnet-item .pie > span { width: 36px; height: 36px; font-size: .8rem; }
 @media (max-width: 900px) { .banner .bnet { flex-basis: 100%; justify-content: flex-start; } }
+/* analogue clock, left of the pies */
+.banner .bnet { align-items: center; }
+.aclock { width: 84px; height: 84px; flex: none; margin-right: .2rem; }
+.aclock svg { display: block; width: 100%; height: 100%; }
+.aclock .face { fill: var(--card); stroke: var(--line); stroke-width: 2; }
+.aclock .mn { stroke: var(--muted); stroke-width: 1; opacity: .6; }
+.aclock .hr { stroke: var(--text); stroke-width: 2.2; }
+.aclock .h, .aclock .m { stroke: var(--text); stroke-linecap: round; }
+.aclock .h { stroke-width: 5; } .aclock .m { stroke-width: 3.2; }
+.aclock .s { stroke: var(--down); stroke-width: 1.4; stroke-linecap: round; }
+.aclock .hub { fill: var(--down); }
+body.k-mini .aclock { width: 64px; height: 64px; }
 /* with the pies: three columns (text | pies | clock) so the pies sit in the true middle of the banner */
 @media (min-width: 901px) {
   .banner:has(.bnet) { display: grid; grid-template-columns: auto 1fr auto 1fr; }
