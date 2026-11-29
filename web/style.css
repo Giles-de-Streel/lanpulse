@@ -543,8 +543,12 @@ body.k-mini .aclock { width: 64px; height: 64px; }
   .banner:has(#banner-list:not([hidden])) #banner-sub { grid-area: sub; align-self: start; }
   .banner:has(#banner-list:not([hidden])) > .bnet { grid-area: pies; }
   .banner:has(#banner-list:not([hidden])) > .clock { grid-area: clock; }
-  .banner:has(.bnet) #banner-list:not([hidden]) { grid-area: list; columns: 2 24rem; column-gap: 2rem; margin-top: .6rem; }
-  .banner:has(.bnet) #banner-list li { break-inside: avoid; }
+  /* red (not responding) items first, full width; the yellow "worth a look" boxes below them, side by side */
+  .banner:has(.bnet) #banner-list:not([hidden]) { grid-area: list; display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr));
+    gap: .45rem 1.2rem; align-items: stretch; margin-top: .6rem; }
+  .banner:has(.bnet) #banner-list li { margin: 0; }
+  .banner:has(.bnet) #banner-list li:not(.warn) { grid-column: 1 / -1; }
+  .banner.down:has(.bnet) #banner-list li.warn { margin: 0 0 0 -1.1rem; }
 }
 /* wall screen: address to open a page elsewhere */
 #item-body .addr { font-size: 1.35rem; margin: .4rem 0; }
