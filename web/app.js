@@ -211,6 +211,9 @@ function renderQuick(items, x) {
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("history")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
       <b>History</b><span>${n ? `${n} outage${n === 1 ? "" : "s"} in 24 h` : "no outages in 24 h"}</span><i aria-hidden="true">↗</i></a>`);
   }
+  // hands-on tests run from the box (the page asks for the administrator sign-in)
+  el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("tools")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
+    <b>Tools</b><span>ping, traceroute, DNS, ARP</span><i aria-hidden="true">↗</i></a>`);
 
   el.hidden = !el.children.length;
 }
@@ -1492,8 +1495,9 @@ function renderView(snap) {
       : VIEW === "wifi"
       ? [["all", "All"], ["poor", "Poor"], ["weak", "Weak"], ["fair", "Fair"], ["good", "Good"], ["excellent", "Excellent"]]
       : [["all", "All"], ["online", "Online"], ["new", "New"], ["offline", "Offline"], ["wired", "Wired"], ["wifi", "Wi-Fi"], ["weak", "Weak signal"], ["unnamed", "Unnamed"]];
+    const tools = VIEW === "devices" ? `<a class="button ghost" href="${viewHref("tools")}">Network tools</a>` : "";
     v.innerHTML = `
-      <div class="view-bar">${back}
+      <div class="view-bar">${back}${tools}
         <input id="v-q" type="search" placeholder="${VIEW === "history" ? "Search by device or check name…" : "Search name, IP, MAC, maker, access point…"}" autocomplete="off">
         ${FROM_KIOSK_VIEW ? "" : `<button type="button" id="v-csv" class="ghost" title="Download what's shown below as a spreadsheet file">⬇ CSV</button>`}
         <div class="chips" id="v-filters">${filters.map(([k, l]) => `<button class="chip${k === viewState.filter ? " on" : ""}" data-f="${k}">${l} <span></span></button>`).join("")}</div>
