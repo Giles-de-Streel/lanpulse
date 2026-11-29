@@ -111,7 +111,7 @@ function recount(groups) {
 // Browsers can't use NTP (UDP), so the box queries public NTP servers (extras.time) and the page
 // compares the PC with the box using the server's Date header (1-second resolution, so differences
 // under ~2 s count as "matches").
-const CLOCK = { pcVsServer: null, measuredAt: 0, timer: null, el: null };
+const CLOCK = { pcVsServer: null, measuredAt: 0, timer: null, el: null, boxVsPc: null };
 async function measurePcOffset() {
   if (Date.now() - CLOCK.measuredAt < 5 * 60_000 && CLOCK.pcVsServer != null) return;
   try {
@@ -121,44 +121,66 @@ async function measurePcOffset() {
     if (!isNaN(d)) { CLOCK.pcVsServer = d + 500 - (t0 + t1) / 2; CLOCK.measuredAt = t1; }   // server time - PC time, ms
   } catch { /* offline: just show the PC clock */ }
 }
+const fmtTime = (n) => n.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+// "matches internet time" / "3 s behind internet time"; off in seconds, + means behind
+function vsInternet(off) {
+  const a = Math.abs(off);
+  return { cls: a < 2 ? "ok" : a < 30 ? "warn" : "bad",
+           text: a < 2 ? "matches internet time" : `${a < 90 ? `${Math.round(a)} s` : fmtDur(a)} ${off > 0 ? "behind" : "ahead of"} internet time` };
+}
 function renderClock(x) {
   let el = CLOCK.el;   // one element and one timer
   if (!el) {
     el = CLOCK.el = document.createElement("div");
     el.id = "clock";
     el.className = "clock";
-    el.innerHTML = `<div class="ctime"><b id="c-time"></b><span id="c-date"></span></div><div id="c-sync" class="csync"></div><div id="c-ntp" class="cntp"></div>`;
+    el.innerHTML = `<div class="ctime"><b id="c-time"></b><span id="c-date"></span></div><div id="c-sync" class="csync"></div>
+      <div id="c-box" class="cbox" hidden></div><div id="c-ntp" class="cntp"></div>`;
     $("#banner").append(el);
     const tick = () => {
       const n = new Date();
-      el.querySelector("#c-time").textContent = n.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+      el.querySelector("#c-time").textContent = fmtTime(n);
       el.querySelector("#c-date").textContent = n.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
+      const bt = el.querySelector("#c-box-time");
+      if (bt && CLOCK.boxVsPc != null) bt.textContent = fmtTime(new Date(n.getTime() + CLOCK.boxVsPc));
     };
+    CLOCK.tick = tick;
     tick();
     CLOCK.timer = setInterval(tick, 1000);
   }
   if (el.parentElement !== $("#banner")) $("#banner").append(el);
   const t = x.time;
   measurePcOffset().then(() => {
-    const sync = $("#c-sync");
+    const sync = $("#c-sync"), boxEl = $("#c-box");
     const box = t?.box_offset_ms;                       // + means the box is behind internet time
-    if (CLOCK.pcVsServer == null) { sync.textContent = "This PC's clock"; sync.className = "csync"; }
-    else {
-      // PC vs internet time = (server - PC) + (internet - server box), when the page comes from the box
-      const fromBox = location.port === "8080" || !onPages;
-      const off = (CLOCK.pcVsServer + (fromBox && box != null ? box : 0)) / 1000;   // + means the PC is behind
-      const a = Math.abs(off);
-      sync.className = "csync " + (a < 2 ? "ok" : a < 30 ? "warn" : "bad");
-      sync.textContent = a < 2 ? "This PC's clock · matches internet time"
-        : `This PC's clock is ${a < 90 ? `${Math.round(a)} s` : fmtDur(a)} ${off > 0 ? "slow" : "fast"}`;
+    const fromBox = location.port === "8080" || !onPages;
+    const name = x.box?.hostname ? `“${esc(x.box.hostname)}”` : "";
+    // internet time - PC time (ms): via the server's clock, corrected by the box's own NTP check when the server is the box
+    const pcToNet = CLOCK.pcVsServer == null ? null : CLOCK.pcVsServer + (fromBox && box != null ? box : 0);
+    if (pcToNet == null) {
+      sync.className = "csync";
+      sync.textContent = "Above: the time on the device you're viewing this on";
+    } else {
+      const v = vsInternet(pcToNet / 1000);
+      sync.className = "csync " + v.cls;
+      sync.innerHTML = `Above: the time on the device you're viewing this on · <span class="cstate">${v.text}</span>`;
+    }
+    // the monitoring box's own clock: the server's clock when the page comes from the box, else internet time minus its NTP offset
+    CLOCK.boxVsPc = fromBox && CLOCK.pcVsServer != null ? CLOCK.pcVsServer
+      : pcToNet != null && box != null ? pcToNet - box : null;
+    boxEl.hidden = CLOCK.boxVsPc == null;
+    if (CLOCK.boxVsPc != null) {
+      const v = box != null ? vsInternet(box / 1000) : null;
+      boxEl.className = "cbox" + (v ? " " + v.cls : "");
+      boxEl.innerHTML = `Monitoring box ${name} time: <b id="c-box-time"></b>${v ? ` · <span class="cstate">${v.text}</span>` : ""}`;
+      CLOCK.tick();
     }
     const ntp = $("#c-ntp");
     if (!t?.servers?.length) { ntp.innerHTML = ""; return; }
     const okN = t.servers.filter((s) => s.ok).length;
-    // just the server names; one that didn't answer is red with ✗, and the box clock is only mentioned when it's off
-    ntp.innerHTML = `<span title="Internet time servers the box checks its clock against (checked ${esc(ago(t.at))}${okN < t.servers.length ? `; ${t.servers.length - okN} not answering` : ""})">NTP:</span> ` + t.servers.map((s) =>
-      `<span class="${s.ok ? "ok" : "bad"}" title="${esc(s.ok ? `answered in ${Math.round(s.rtt_ms)} ms; box clock ${s.offset_ms >= 0 ? "behind" : "ahead"} by ${Math.abs(s.offset_ms)} ms; stratum ${s.stratum}` : `no answer: ${s.error || ""}`)}">${esc(s.host)}${s.ok ? "" : " ✗"}</span>`).join(" · ") +
-      (box != null && Math.abs(box) >= 500 ? ` <span class="bad">· box clock off by ${(Math.abs(box) / 1000).toFixed(1)} s</span>` : "");
+    // just the server names; one that didn't answer is red with ✗
+    ntp.innerHTML = `<span title="Internet time servers the box checks its clock against (checked ${esc(ago(t.at))}${okN < t.servers.length ? `; ${t.servers.length - okN} not answering` : ""})">The box checks internet time with:</span> ` + t.servers.map((s) =>
+      `<span class="${s.ok ? "ok" : "bad"}" title="${esc(s.ok ? `answered in ${Math.round(s.rtt_ms)} ms; box clock ${s.offset_ms >= 0 ? "behind" : "ahead"} by ${Math.abs(s.offset_ms)} ms; stratum ${s.stratum}` : `no answer: ${s.error || ""}`)}">${esc(s.host)}${s.ok ? "" : " ✗"}</span>`).join(" · ");
   });
 }
 
