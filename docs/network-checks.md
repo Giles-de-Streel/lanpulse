@@ -66,7 +66,8 @@ they open in place with a Back button and return by themselves after 5 minutes.
   A **Network tools** button opens the Tools page.
 - **Wi-Fi signal**: every Wi-Fi client ranked weakest first, rated Excellent (≥ −50 dBm), Good (to −67),
   Fair (to −70), Weak (to −80) or Poor, with a per-access-point summary when there is more than one.
-  Band and link-speed columns appear only when the router reports them.
+  Columns: device, IP address, MAC address, access point, signal and rating, all sortable; search matches
+  the MAC too. Band and link-speed columns appear only when the router reports them.
 
 **⬇ CSV** on the Devices, Wi-Fi signal and History pages downloads what is shown, after search, filter
 and sort, as a spreadsheet file. The button is hidden on the wall screen.
