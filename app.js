@@ -759,7 +759,7 @@ function renderError(err) {
   $("#banner-title").textContent = "Can't load status";
   $("#banner-sub").textContent = String(err.message || err);
   $("#warning").hidden = false;
-  $("#warning").textContent = `Data source: ${PROVIDERS[settings.source].label}. ${KIOSK ? "" : "Open settings to change it."}`;
+  $("#warning").textContent = `Data source: ${PROVIDERS[settings.source].label}. ${KIOSK ? "" : SESSION ? "Change it under Data source in the admin view." : "Open settings (⚙) to change it."}`;
 }
 
 async function refresh() {
@@ -789,6 +789,8 @@ $("#settings form").addEventListener("submit", (e) => {
   settings = { source: fd.get("source") };
   for (const f of PROVIDERS[settings.source].fields) settings[f.key] = fd.get(f.key) || "";
   saveSettings(); refresh();
+  const now = $("#ap-source-now");
+  if (now) now.textContent = PROVIDERS[settings.source].label;
 });
 
 if (KIOSK) document.body.classList.add("kiosk");
@@ -869,6 +871,7 @@ async function loadBoxSettings() {
     SESSION = s;
   } catch { SESSION = null; }               // GitHub Pages or another host: no admin features
   // wall screen: only a quiet sign-in link
+  $("#open-settings").hidden = !!SESSION;     // on a box, the data source lives in the admin view
   const al = $("#admin-link");
   al.hidden = !(KIOSK && SESSION);
   if (SESSION) {
@@ -1058,6 +1061,10 @@ function renderAdminPanel() {
       </div>
       <div class="admin-card"><h3>Phone alerts</h3><div id="ap-alerts">${alertsCard()}</div></div>
       <div class="admin-card"><h3>Box health</h3><div id="ap-health">${adminHealth()}</div></div>
+      <div class="admin-card"><h3>Data source</h3>
+        <p>Where this browser reads the status from: <b id="ap-source-now">${esc(PROVIDERS[settings.source]?.label || settings.source)}</b>. On the box this is normally <i>${esc(PROVIDERS.local?.label || "Local box")}</i>. The choice is saved in this browser only.</p>
+        <button type="button" id="ap-source" class="ghost">Change data source</button>
+      </div>
       <div class="admin-card"><h3>Administrator password</h3>
         <form id="ap-pw" autocomplete="off">
           <label>Current password <input id="ap-cur" type="password" autocomplete="current-password"></label>
@@ -1076,6 +1083,7 @@ function renderAdminPanel() {
   setup.hidden = !BOX;
   wireAlertsCard();
   loadNetwork();
+  $("#ap-source").onclick = openSettings;
 
   $("#ap-signout").onclick = async () => {
     try { await api("api/logout", { method: "POST", body: "{}" }); } catch {}
