@@ -529,8 +529,22 @@ body.k-mini .aclock { width: 64px; height: 64px; }
             box-shadow: 0 6px 20px #0003; font-size: .85rem; line-height: 1.4; user-select: text; }
 .sd-row[data-tip], .dt-name[data-tip], .tile[data-tip] { cursor: help; }
 @media (min-width: 901px) {
-  /* problems listed in the banner: give the text the room, pies move next to the clock */
-  .banner:has(.bnet):has(#banner-list:not([hidden])) { grid-template-columns: auto 1fr auto auto; }
+  /* problems listed in the banner: title, pies and clock stay on one top row; the list gets its own
+     full-width row below (in columns when there's room), so a few alerts can't squeeze the text into
+     a narrow strip next to the pies and clock */
+  .banner:has(.bnet):has(#banner-list:not([hidden])) {
+    grid-template-columns: auto minmax(14rem, 1fr) auto minmax(0, 22rem);
+    grid-template-areas: "dot title pies clock" ". sub pies clock" ". list list list";
+    align-items: center; row-gap: .15rem;
+  }
+  .banner:has(.bnet):has(#banner-list:not([hidden])) > div:nth-child(2) { display: contents; }
+  .banner:has(#banner-list:not([hidden])) > .big-dot { grid-area: dot; align-self: end; margin-bottom: .55rem; }
+  .banner:has(#banner-list:not([hidden])) #banner-title { grid-area: title; align-self: end; }
+  .banner:has(#banner-list:not([hidden])) #banner-sub { grid-area: sub; align-self: start; }
+  .banner:has(#banner-list:not([hidden])) > .bnet { grid-area: pies; }
+  .banner:has(#banner-list:not([hidden])) > .clock { grid-area: clock; }
+  .banner:has(.bnet) #banner-list:not([hidden]) { grid-area: list; columns: 2 24rem; column-gap: 2rem; margin-top: .6rem; }
+  .banner:has(.bnet) #banner-list li { break-inside: avoid; }
 }
 /* wall screen: address to open a page elsewhere */
 #item-body .addr { font-size: 1.35rem; margin: .4rem 0; }
