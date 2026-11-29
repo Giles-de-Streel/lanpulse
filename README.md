@@ -95,7 +95,7 @@ The dashboard is static files: `web/` runs from the box, from GitHub Pages, or f
 
 - **On the box:** `http://<box>:8080` reads the live local snapshot.
 - **GitHub Pages / elsewhere:** open settings (⚙), choose *Snapshot URL*, and paste an HTTPS URL that a publisher writes to.
-- **URL parameters:** `?source=url&url=https://…/snapshot.json`. Add `&kiosk` for a wall screen (bigger text, no settings button).
+- **URL parameters:** `?source=url&url=https://…/snapshot.json`. Add `&kiosk` for a wall screen (bigger text, no settings button). `?theme=dark`, `?size=l` and `?contrast=high` set the display options, and `?view=devices|wifi|history|tools` opens a detail page (see [docs/network-checks.md](docs/network-checks.md)).
 - **Install as an app:** it's a PWA, so use "Install" or "Add to Home Screen".
 
 ## Repo layout

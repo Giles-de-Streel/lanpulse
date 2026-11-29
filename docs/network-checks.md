@@ -52,7 +52,8 @@ Forgot the password? On the box: `sudo rm /opt/monitor/config/settings.json && c
 
 ## Detail pages
 
-The **Devices** and **Wi-Fi signal** quick-link buttons under the banner open full-page lists. They are
+The **Devices**, **Wi-Fi signal**, **History** and **Tools** buttons under the banner open full pages.
+Devices and Wi-Fi signal are
 not shown as tiles or counted as issues on the dashboard, because both change constantly; the snapshot
 still carries them as low-priority items for other consumers. The pages are
 (`?view=devices`, `?view=wifi`). In a normal browser they open in a new tab; on the wall screen
@@ -60,10 +61,18 @@ they open in place with a Back button and return by themselves after 5 minutes.
 
 - **Devices**: every device the device finder has seen, joined (by MAC, else IP) with the router's
   client list for connection type, access point and signal. Search, filters (online, new, offline,
-  wired, Wi-Fi, weak signal, unnamed) and sortable columns.
+  wired, Wi-Fi, weak signal, unnamed) and sortable columns. It opens on the devices online now;
+  `?show=all` (the "All devices, including offline" link under the device column) opens on everything.
+  A **Network tools** button opens the Tools page.
 - **Wi-Fi signal**: every Wi-Fi client ranked weakest first, rated Excellent (≥ −50 dBm), Good (to −67),
   Fair (to −70), Weak (to −80) or Poor, with a per-access-point summary when there is more than one.
   Band and link-speed columns appear only when the router reports them.
+
+**⬇ CSV** on the Devices, Wi-Fi signal and History pages downloads what is shown, after search, filter
+and sort, as a spreadsheet file. The button is hidden on the wall screen.
+
+The device column on the main page has its own search box (name, IP, MAC, maker, access point). The box
+keeps what you type across the 30-second refreshes.
 
 ## Network tools page
 
@@ -105,13 +114,30 @@ Restarting only the collector (updates) is not logged.
 
 ## Clock
 
-The status banner shows the date and time of the device viewing the page (ticking) and whether that
+An analogue clock sits to the right of the Router / Internet / Name lookups pies. The status banner shows the date and time of the device viewing the page (ticking) and whether that
 clock matches internet time. Below it is the monitoring box's own time and whether *its* clock matches
 internet time. Browsers can't use NTP, so every network check the box queries public NTP servers
 (`NETCHECK_NTP_SERVERS`, default time.cloudflare.com, time.google.com, pool.ntp.org, time.nist.gov,
 time.windows.com; `NETCHECK_NTP=0` turns it off) and records its own offset in `extras.time`. The page
 compares the PC with the server through the HTTP `Date` header (1-second resolution), so a PC within
 about 2 s counts as matching. Hover a server name for its answer time and offset.
+
+## Display options
+
+These are in the header and remembered per browser (in localStorage), so the wall screen keeps its own
+choices. A URL parameter overrides the saved choice, which is handy for the kiosk URL:
+
+| Switch | Choices | URL parameter | Saved as |
+|---|---|---|---|
+| Light / Dark | light, dark | `?theme=light` or `?theme=dark` | `lp-theme` |
+| Text size (A A A A) | small, normal, large, extra large | `?size=s`, `m`, `l` or `xl` | `lp-size` |
+| ◐ Contrast | black and white with deeper status colours, in either theme | `?contrast=high` or `?contrast=normal` | `lp-contrast` |
+
+## Wall screen pause
+
+On the wall screen a **⏸ Pause** button stops refreshing, paging between groups, and reloading after a
+deploy, so someone can read the screen or use a detail page. It shows how many minutes are left and
+resumes by itself after 10 minutes, so a forgotten pause can't leave the screen frozen.
 
 ## Wall screen updates itself
 
