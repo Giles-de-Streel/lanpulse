@@ -1108,7 +1108,7 @@ if (FROM_KIOSK) {
 function renderSetup() {
   const box = $("#setup");
   const st = BOX?.router;
-  if (!BOX) { box.hidden = true; return; }
+  if (!BOX || VIEW) { box.hidden = true; return; }   // detail pages (devices, tools…) don't show the router bar
   const label = (id) => (BOX.router_types.find((t) => t.id === id) || {}).label || id;
   let cls, html;
   if (!st.type || st.type === "none") {
