@@ -9,7 +9,7 @@ const FROM_KIOSK_VIEW = VIEW && params.get("from") === "kiosk";
 const TILE_VIEWS = { "net-devices": ["devices", "See every device"], "net-weak-wifi": ["wifi", "See every device's signal"] };
 function viewHref(view) {
   const p = new URLSearchParams(location.search);
-  ["kiosk", "admin", "from", "r", "view"].forEach((k) => p.delete(k));
+  ["kiosk", "admin", "from", "r", "view", "show"].forEach((k) => p.delete(k));
   p.set("view", view);
   if (KIOSK) p.set("from", "kiosk");
   return `./?${p}`;
@@ -521,14 +521,14 @@ function renderSide(x) {
     `<button type="button" data-sort="${k}" aria-pressed="${mode === k}">${l}</button>`).join("")}</div>`;
   const top = maxUsage(live);
   const nw = live.filter((d) => d.new).length;
-  const href = viewHref("devices"), tgt = KIOSK ? "" : ` target="_blank" rel="noopener"`;
+  const href = viewHref("devices"), hrefAll = href + "&show=all", tgt = KIOSK ? "" : ` target="_blank" rel="noopener"`;
   side.innerHTML = `<h2><a href="${href}"${tgt}>Devices</a><span class="help">${live.length} online now${nw ? ` · ${nw} new` : ""}${byUsage && mode === "auto" ? " · busiest first" : ""}</span></h2>${sortBar}
     ${KIOSK ? "" : `<div class="sd-search"><input id="sd-q" type="search" placeholder="Search name, IP, MAC, maker…" autocomplete="off" aria-label="Search devices" value="${esc(sideQ)}"><span id="sd-count" class="help"></span></div>`}
-    <ul class="sd-list">${live.length ? "" : `<li class="help">No devices online right now</li>`}${KIOSK ? "" : `<li id="sd-none" class="help" hidden>No online device matches. <a href="${href}"${tgt}>Search all devices ↗</a></li>`}${live.map((d) => `<li class="sd-row${d.online ? "" : " off"}" data-q="${esc(sideHay(d))}" data-tip="${esc(clueText(d))}">
+    <ul class="sd-list">${live.length ? "" : `<li class="help">No devices online right now</li>`}${KIOSK ? "" : `<li id="sd-none" class="help" hidden>No online device matches. <a href="${hrefAll}"${tgt}>Search all devices ↗</a></li>`}${live.map((d) => `<li class="sd-row${d.online ? "" : " off"}" data-q="${esc(sideHay(d))}" data-tip="${esc(clueText(d))}">
       <span class="sdot ${d.online ? "up" : ""}"></span>
       <span class="sd-name">${devLabel(d)}${renameBtn(d)}${d.new ? ` <span class="chip warn">new</span>` : ""}${d.this_box ? ` <span class="chip">this box</span>` : ""}</span>
       <span class="sd-ip">${esc(d.ip || "")}</span>${d.link || d.mac ? `<span class="sd-link"><span>${d.link ? linkText(d.link) : ""}</span><span class="sd-mac mono">${esc((d.mac || "").toUpperCase())}</span></span>` : ""}${byUsage ? `<span class="sd-use">${usageHtml(d.usage, top)}</span>` : ""}</li>`).join("")}</ul>
-    <a class="sd-more" href="${href}"${tgt}>All devices, including offline ↗</a>`;
+    <a class="sd-more" href="${hrefAll}"${tgt}>All devices, including offline ↗</a>`;
   filterSide();
   if (focused) { const n = $("#sd-q"); n.focus(); n.setSelectionRange(caret, caret); }
   return true;
@@ -1440,7 +1440,8 @@ loadBoxSettings().then(() => { if (LAST_SNAP && canRename()) render(LAST_SNAP); 
 setInterval(loadBoxSettings, 60_000);
 
 // ---------------------------------------------------------------- detail pages (?view=devices | wifi)
-const viewState = { filter: VIEW === "history" ? "7" : "all", q: "", sort: null, dir: 1 };
+// starting filter: ?show=… if given, else the devices page opens on the devices online now
+const viewState = { filter: params.get("show") || (VIEW === "history" ? "7" : VIEW === "devices" ? "online" : "all"), q: "", sort: null, dir: 1 };
 const RATING = [[-50, "excellent", "Excellent"], [-67, "good", "Good"], [-70, "fair", "Fair"], [-80, "weak", "Weak"], [-999, "poor", "Poor"]];
 const rate = (rssi) => (rssi == null ? null : RATING.find(([min]) => rssi >= min));
 
