@@ -102,13 +102,16 @@ snapshot as `extras.history`. Kuma's daily buckets start at midnight UTC.
 It lists everything that can send a phone alert, each with an on/off switch that takes effect at once:
 
 - **Watched devices and checks**: every Uptime Kuma monitor on this network's list, plus the box's own
-  services, grouped as on the dashboard. Off = Kuma still checks it and the dashboard still shows it,
-  but no notification is attached, so no phone alert. On = Kuma's default notifications are attached.
+  services, grouped as on the dashboard. On = shown on the dashboard, with Kuma's default
+  notifications attached. Off = no notification attached (no phone alert) and left out of the
+  dashboard and its banner; Kuma keeps checking it quietly, so switching it back on brings it straight
+  back with its history.
   **Stop watching** (click twice to confirm) removes the check from this network's list, so its tile
   leaves the dashboard, and the device moves back to the list below. The box's own checks can't be
   removed. Kuma restarts for a few seconds.
 - **Network health and new devices**: lanpulse's own alerts: each network health check, the box's
   disk and power, and **New devices joining the network** (one message listing first-time devices).
+  Off here only stops the phone alert; the tile stays on the dashboard.
 - **Other devices on this network**: devices the device finder has seen that aren't watched yet.
   Switching one on adds it to this network's watch list (ping every minute) with alerts on. Kuma
   restarts for a few seconds to add it.

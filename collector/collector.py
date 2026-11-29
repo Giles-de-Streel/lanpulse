@@ -54,11 +54,14 @@ def source_uptime_kuma():
         # a fresh Kuma answers every address with its web app (HTML) until the admin account exists
         raise KumaSetup("Uptime Kuma isn't set up yet: open it on port 3001 and create the admin account")
     hb, up = beats.get("heartbeatList", {}), beats.get("uptimeList", {})
+    hidden = {str(i) for i in load_alert_switches().get("muted_monitors", [])}   # switched off on the Alerts page
     groups = []
     for g in page.get("publicGroupList", []):
         items = []
         for m in g.get("monitorList", []):
             mid = str(m["id"])
+            if mid in hidden:                   # off: no alert and not on the dashboard (Kuma still keeps its history)
+                continue
             hist = hb.get(mid, [])[-30:]
             last = hist[-1] if hist else {}
             change = None
@@ -78,7 +81,8 @@ def source_uptime_kuma():
                 "history": [{"t": b.get("time"), "s": STATUS.get(b.get("status"), "unknown"),
                              "ms": b.get("ping")} for b in hist],
             })
-        groups.append({"name": g.get("name"), "items": items})
+        if items:
+            groups.append({"name": g.get("name"), "items": items})
     cfg = page.get("config", {})
     return {"site": {"name": cfg.get("title"), "description": cfg.get("description")},
             "groups": groups}
@@ -1376,8 +1380,7 @@ class SettingsAPI(BaseHTTPRequestHandler):
                                             "error": "Still working on it. Check again in a minute.", **alerts_overview()})
                 if not res.get("ok"):
                     return self._send(400, {"error": res.get("error") or "Couldn't change that", **alerts_overview()})
-                if watch or unwatch:
-                    WAKE.set()                       # rebuild the snapshot so the device list on the page changes
+                WAKE.set()                           # rebuild the snapshot so the dashboard follows the switches
             return self._send(200, {"ok": True, **alerts_overview()})
         if path in ("/api/tools/run", "/api/tools/poll", "/api/tools/stop"):   # no sign-in needed
             res = tools_call({**req, "op": path.rsplit("/", 1)[1]})
