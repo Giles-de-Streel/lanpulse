@@ -143,7 +143,6 @@ button:disabled { opacity: .6; cursor: wait; }
 #banner-list { margin: .5rem 0 0; padding-left: 1.1rem; }
 #banner-list li { margin: .25rem 0; }
 /* in a red banner, things that only need a look sit in their own beige box, so red means "down" only */
-.banner.down #banner-list li.warn { list-style: none; margin: .35rem 0 .35rem -1.1rem; padding: .35rem .7rem; border-radius: 8px; background: var(--pending-bg); border-left: 4px solid var(--pending); }
 #banner-list a { color: inherit; }
 #banner-list .hint, .tile .hint { color: var(--muted); font-size: .85rem; }
 .tile .hint { margin-top: .3rem; line-height: 1.35; }
@@ -543,12 +542,8 @@ body.k-mini .aclock { width: 64px; height: 64px; }
   .banner:has(#banner-list:not([hidden])) #banner-sub { grid-area: sub; align-self: start; }
   .banner:has(#banner-list:not([hidden])) > .bnet { grid-area: pies; }
   .banner:has(#banner-list:not([hidden])) > .clock { grid-area: clock; }
-  /* red (not responding) items first, full width; the yellow "worth a look" boxes below them, side by side */
-  .banner:has(.bnet) #banner-list:not([hidden]) { grid-area: list; display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr));
-    gap: .45rem 1.2rem; align-items: stretch; margin-top: .6rem; }
-  .banner:has(.bnet) #banner-list li { margin: 0; }
-  .banner:has(.bnet) #banner-list li:not(.warn) { grid-column: 1 / -1; }
-  .banner.down:has(.bnet) #banner-list li.warn { margin: 0 0 0 -1.1rem; }
+  /* only not-responding items are listed (amber ones show as tiles below); one per line, full width */
+  .banner:has(.bnet) #banner-list:not([hidden]) { grid-area: list; margin-top: .5rem; }
 }
 /* wall screen: address to open a page elsewhere */
 #item-body .addr { font-size: 1.35rem; margin: .4rem 0; }
