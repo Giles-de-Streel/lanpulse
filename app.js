@@ -910,7 +910,7 @@ function renderAdminBar() {
   const toAdmin = SESSION.signed_in && !params.has("admin") ? `<a class="button ghost" href="./?admin">Admin view</a>` : "";
   bar.innerHTML = SESSION.signed_in
     ? `<span class="who">Administrator</span> ${toAdmin} <button id="signout" class="ghost">Sign out</button> ${back}`
-    : `<button id="signin" class="ghost">Administrator sign-in</button> ${back}`;
+    : `<button id="signin" class="ghost" title="Administrator sign-in">Admin</button> ${back}`;
   bar.hidden = false;
   $("#signout")?.addEventListener("click", async () => {
     await api("api/logout", { method: "POST", body: "{}" });
@@ -2246,8 +2246,8 @@ function alertsDraw() {
     return row(`w:${x.ip}`, false, nm, `<span class="mono">${esc(x.ip)}</span>${x.vendor ? ` · ${esc(x.vendor)}` : ""}${x.online ? "" : " · offline now"}${x.new ? ` · <span class="new-chip">new</span>` : ""}`);
   });
   $("#al-body").innerHTML =
-    sec("Watched devices and checks", "Checked every minute by Uptime Kuma. The switch only turns the phone alert on or off: the device is still checked and shown on the dashboard. <b>Stop watching</b> removes it from the dashboard (it moves to the list below, so you can watch it again later).", monRows, mons.length > 1 ? bulk("m") : "") +
-    sec("Network health and new devices", "The box's own checks (every 10 minutes) and its own health.", ckRows, ckRows.length > 1 ? bulk("c") : "") +
+    sec("Watched devices and checks", "On: shown on the dashboard and sends a phone alert when it stops responding. Off: hidden from the dashboard and no alert; Uptime Kuma keeps checking it quietly, so its history carries on and switching it back on brings it straight back. <b>Stop watching</b> removes it completely (it moves to the list below).", monRows, mons.length > 1 ? bulk("m") : "") +
+    sec("Network health and new devices", "The box's own checks (every 10 minutes) and its own health. Off: no phone alert (the tile still shows on the dashboard).", ckRows, ckRows.length > 1 ? bulk("c") : "") +
     sec("Other devices on this network", "Not watched yet. Switching one on starts watching it (ping every minute) with alerts on; Uptime Kuma restarts for a few seconds to add it.", devRows, "") +
     (!mons.length && !ckRows.length && !devRows.length ? `<p class="help">Nothing matches “${esc(AL.q)}”.</p>` : "");
 }
@@ -2316,7 +2316,7 @@ function alertsClick(e) {
     if (AL.confirm !== id) { AL.confirm = id; alertsDraw(); return; }   // second click confirms
     AL.confirm = null;
     const m = AL.data.monitors.find((x) => x.id === id);
-    alertsSend({ unwatch: [id] }, [`m:${id}`], `Stopped watching ${m ? m.name : "it"}. It leaves the dashboard within a minute.`);
+    alertsSend({ unwatch: [id] }, [`m:${id}`], `Stopped watching ${m ? m.name : "it"}. It leaves the dashboard in a few seconds.`);
     return;
   }
   if (AL.confirm != null && !e.target.closest(".al-unwatch")) { AL.confirm = null; alertsDraw(); }
