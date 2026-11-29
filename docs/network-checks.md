@@ -104,6 +104,9 @@ It lists everything that can send a phone alert, each with an on/off switch that
 - **Watched devices and checks**: every Uptime Kuma monitor on this network's list, plus the box's own
   services, grouped as on the dashboard. Off = Kuma still checks it and the dashboard still shows it,
   but no notification is attached, so no phone alert. On = Kuma's default notifications are attached.
+  **Stop watching** (click twice to confirm) removes the check from this network's list, so its tile
+  leaves the dashboard, and the device moves back to the list below. The box's own checks can't be
+  removed. Kuma restarts for a few seconds.
 - **Network health and new devices**: lanpulse's own alerts: each network health check, the box's
   disk and power, and **New devices joining the network** (one message listing first-time devices).
 - **Other devices on this network**: devices the device finder has seen that aren't watched yet.

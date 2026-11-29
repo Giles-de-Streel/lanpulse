@@ -1365,17 +1365,19 @@ class SettingsAPI(BaseHTTPRequestHandler):
                 changes["new_devices"] = req["new_devices"]
             if changes:
                 save_alert_switches(changes)
-            mon, watch = req.get("monitors"), req.get("watch")
-            if mon or watch:
+            mon, watch, unwatch = req.get("monitors"), req.get("watch"), req.get("unwatch")
+            if mon or watch or unwatch:
                 res = host_request({"type": "alerts", "monitors": mon if isinstance(mon, dict) else {},
-                                    "watch": watch if isinstance(watch, list) else []}, wait=120 if watch else 30)
+                                    "watch": watch if isinstance(watch, list) else [],
+                                    "unwatch": unwatch if isinstance(unwatch, list) else []},
+                                   wait=120 if watch or unwatch else 30)
                 if res is None:
                     return self._send(202, {"ok": None, "pending": True,
                                             "error": "Still working on it. Check again in a minute.", **alerts_overview()})
                 if not res.get("ok"):
                     return self._send(400, {"error": res.get("error") or "Couldn't change that", **alerts_overview()})
-                if watch:
-                    WAKE.set()                       # rebuild the snapshot so the new device shows up
+                if watch or unwatch:
+                    WAKE.set()                       # rebuild the snapshot so the device list on the page changes
             return self._send(200, {"ok": True, **alerts_overview()})
         if path in ("/api/tools/run", "/api/tools/poll", "/api/tools/stop"):   # no sign-in needed
             res = tools_call({**req, "op": path.rsplit("/", 1)[1]})

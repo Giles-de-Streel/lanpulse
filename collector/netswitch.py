@@ -1131,7 +1131,9 @@ def handle_alerts(req, nets):
     and start watching (with alerts) devices that aren't watched yet."""
     want = req.get("monitors") or {}
     watch = req.get("watch") or []
-    if not isinstance(want, dict) or not isinstance(watch, list) or len(watch) > 50:
+    unwatch = req.get("unwatch") or []
+    if not isinstance(want, dict) or not isinstance(watch, list) or len(watch) > 50 \
+            or not isinstance(unwatch, list) or len(unwatch) > 50 or not all(str(u).isdigit() for u in unwatch):
         return {"ok": False, "error": "bad request"}
     if not os.path.exists(KUMA_DB):
         return {"ok": False, "error": "Uptime Kuma isn't set up yet"}
@@ -1141,9 +1143,25 @@ def handle_alerts(req, nets):
         if not str(mid).isdigit():
             return {"ok": False, "error": "bad monitor id"}
         (muted.discard if on else muted.add)(int(mid))
+    muted -= {int(u) for u in unwatch}
     a["muted_monitors"] = sorted(muted)
     write_json(ALERTS, a)
-    added = 0
+    added = removed = 0
+    if unwatch:
+        nid = nets.get("current")
+        if not nid:
+            return {"ok": False, "error": "The box hasn't worked out which network it is on yet. Try again in a minute."}
+        with Kuma() as k:                          # removing monitors needs Kuma stopped and started
+            t = k.tag_id()
+            for u in unwatch:                      # only this network's own checks; the box's own stay
+                if k.q("SELECT 1 FROM monitor_tag WHERE monitor_id=? AND tag_id=? AND value=?", (int(u), t, nid)):
+                    k.con.execute("DELETE FROM monitor WHERE id=? AND type<>'group'", (int(u),))
+                    removed += 1
+            k.tidy_groups()
+            nets["networks"][nid]["monitors"] = k.count(nid)
+            k.status_page(nets["networks"][nid]["name"])
+        save(nets)
+        publish(nets, True)
     if watch:
         nid = nets.get("current")
         if not nid:
@@ -1167,14 +1185,14 @@ def handle_alerts(req, nets):
         added = len(rows)
         save(nets)
         publish(nets, True)
-    else:
+    elif not unwatch:
         con = sqlite3.connect(KUMA_DB, timeout=30)   # Kuma keeps running: a quick write it can live with
         try:
             apply_alert_mutes(con)
             con.commit()
         finally:
             con.close()
-    return {"ok": True, "muted": len(muted), "added": added}
+    return {"ok": True, "muted": len(muted), "added": added, "removed": removed}
 
 
 def handle(req):
