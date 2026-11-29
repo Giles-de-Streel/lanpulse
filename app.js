@@ -575,7 +575,7 @@ function fitKiosk() {
   const levels = [
     { density: "", collapse: false },
     { density: "compact", collapse: false },
-    { density: "compact", collapse: true },
+    { density: "mini", collapse: false },              // small tiles, but every group still shown
     { density: "mini", collapse: true },
     { density: "mini", collapse: true, merge: true },   // all healthy groups become one chip
   ];
@@ -2143,7 +2143,7 @@ function demoToolPlay(run) {
 // Everything that can send a phone alert, each with an on/off switch:
 //   watched devices and checks (Uptime Kuma), the box's own network checks and new devices (lanpulse),
 //   and devices on the network that aren't watched yet (switching one on starts watching it).
-const AL = { data: null, q: "", msg: "", msgOk: true, busy: new Set(), demo: false, authKey: null };
+const AL = { data: null, q: "", msg: "", msgOk: true, busy: new Set(), demo: false, authKey: null, confirm: null };
 const AL_SKIP = new Set(["net-airspace", "net-utilization", "net-devices", "net-weak-wifi"]);   // informational only (as alerts.py)
 
 function alertsAuth() {
@@ -2231,7 +2231,9 @@ function alertsDraw() {
   const groups = [...new Set(mons.map((m) => m.group))];
   const monRows = groups.flatMap((g) => [`<div class="al-group">${esc(g)}</div>`,
     ...mons.filter((m) => m.group === g).map((m) => row(`m:${m.id}`, m.on, esc(m.name),
-      `<span class="mono">${esc(m.target)}</span>${m.on && !m.attached && d.phone ? ` · <span class="weak">alert not attached yet</span>` : ""}`))]);
+      `<span class="mono">${esc(m.target)}</span>${m.on && !m.attached && d.phone ? ` · <span class="weak">alert not attached yet</span>` : ""}`,
+      m.box ? "" : `<button type="button" class="ghost small al-unwatch${AL.confirm === m.id ? " sure" : ""}" data-unwatch="${m.id}"${AL.busy.has(`m:${m.id}`) ? " disabled" : ""}
+        title="Stop checking this device and remove it from the dashboard">${AL.confirm === m.id ? "Remove it?" : "Stop watching"}</button>`))]);
   const ckRows = [
     ...(alMatch("new devices joining the network") ? [row("n:new", d.new_devices !== false, "New devices joining the network", "One message listing devices seen for the first time")] : []),
     ...d.checks.filter((c) => alMatch(c.name, c.group, c.message)).map((c) => row(`c:${c.id}`, c.on, esc(c.name),
@@ -2244,7 +2246,7 @@ function alertsDraw() {
     return row(`w:${x.ip}`, false, nm, `<span class="mono">${esc(x.ip)}</span>${x.vendor ? ` · ${esc(x.vendor)}` : ""}${x.online ? "" : " · offline now"}${x.new ? ` · <span class="new-chip">new</span>` : ""}`);
   });
   $("#al-body").innerHTML =
-    sec("Watched devices and checks", "Checked every minute by Uptime Kuma.", monRows, mons.length > 1 ? bulk("m") : "") +
+    sec("Watched devices and checks", "Checked every minute by Uptime Kuma. The switch only turns the phone alert on or off: the device is still checked and shown on the dashboard. <b>Stop watching</b> removes it from the dashboard (it moves to the list below, so you can watch it again later).", monRows, mons.length > 1 ? bulk("m") : "") +
     sec("Network health and new devices", "The box's own checks (every 10 minutes) and its own health.", ckRows, ckRows.length > 1 ? bulk("c") : "") +
     sec("Other devices on this network", "Not watched yet. Switching one on starts watching it (ping every minute) with alerts on; Uptime Kuma restarts for a few seconds to add it.", devRows, "") +
     (!mons.length && !ckRows.length && !devRows.length ? `<p class="help">Nothing matches “${esc(AL.q)}”.</p>` : "");
@@ -2259,6 +2261,11 @@ async function alertsSend(body, keys, okMsg) {
       for (const [id, on] of Object.entries(body.monitors || {})) { const m = AL.data.monitors.find((x) => String(x.id) === id); if (m) m.on = on; }
       for (const [id, on] of Object.entries(body.checks || {})) { const c = AL.data.checks.find((x) => x.id === id); if (c) c.on = on; }
       if (typeof body.new_devices === "boolean") AL.data.new_devices = body.new_devices;
+      for (const id of body.unwatch || []) {
+        const m = AL.data.monitors.find((x) => String(x.id) === String(id));
+        AL.data.monitors = AL.data.monitors.filter((x) => x !== m);
+        if (m && /^[\d.]+$/.test(m.target)) AL.data.devices.push({ ip: m.target, name: m.name, named: true, online: true });
+      }
       for (const w of body.watch || []) {
         AL.data.devices = AL.data.devices.filter((x) => x.ip !== w.ip);
         AL.data.monitors.push({ id: 9000 + AL.data.monitors.length, name: w.name, group: "Devices", type: "ping", target: w.ip, on: true, attached: true });
@@ -2303,6 +2310,16 @@ function alertsChange(e) {
 }
 
 function alertsClick(e) {
+  const u = e.target.closest("[data-unwatch]");
+  if (u) {
+    const id = +u.dataset.unwatch;
+    if (AL.confirm !== id) { AL.confirm = id; alertsDraw(); return; }   // second click confirms
+    AL.confirm = null;
+    const m = AL.data.monitors.find((x) => x.id === id);
+    alertsSend({ unwatch: [id] }, [`m:${id}`], `Stopped watching ${m ? m.name : "it"}. It leaves the dashboard within a minute.`);
+    return;
+  }
+  if (AL.confirm != null && !e.target.closest(".al-unwatch")) { AL.confirm = null; alertsDraw(); }
   const b = e.target.closest("[data-bulk]");
   if (!b) return;
   const [sec, v] = b.dataset.bulk.split(":"), on = v === "1";
