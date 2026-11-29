@@ -99,7 +99,8 @@ Restarting only the collector (updates) is not logged.
 
 ## Clock
 
-The status banner shows the viewing PC's own date and time (ticking) and whether that clock matches
+The status banner shows the date and time of the device viewing the page (ticking) and whether that
+clock matches internet time. Below it is the monitoring box's own time and whether *its* clock matches
 internet time. Browsers can't use NTP, so every network check the box queries public NTP servers
 (`NETCHECK_NTP_SERVERS`, default time.cloudflare.com, time.google.com, pool.ntp.org, time.nist.gov,
 time.windows.com; `NETCHECK_NTP=0` turns it off) and records its own offset in `extras.time`. The page

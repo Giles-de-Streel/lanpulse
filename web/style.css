@@ -330,9 +330,12 @@ body.kiosk .qbtn { font-size: .95rem; padding: .45rem 1rem; }
 .ctime b { font-size: 1.35rem; font-variant-numeric: tabular-nums; margin-right: .5rem; }
 .ctime span { color: var(--muted); font-size: .95rem; }
 .csync { font-size: .85rem; color: var(--muted); }
-.csync.ok::before { content: "✓ "; color: var(--up); }
-.csync.warn { color: var(--pending); font-weight: 600; }
-.csync.bad { color: var(--down); font-weight: 600; }
+.csync, .cbox { font-size: .85rem; color: var(--muted); }
+.cbox { margin-top: .2rem; }
+.cbox b { color: var(--text); font-variant-numeric: tabular-nums; }
+:is(.csync, .cbox).ok .cstate::before { content: "✓ "; color: var(--up); }
+:is(.csync, .cbox).warn .cstate { color: var(--pending); font-weight: 600; }
+:is(.csync, .cbox).bad .cstate { color: var(--down); font-weight: 600; }
 .cntp { font-size: .78rem; color: var(--muted); }
 .cntp .ok { color: var(--text); }
 .cntp .bad { color: var(--down); }
@@ -343,7 +346,7 @@ body.k-mini .cntp { display: none; }
 .banner .clock { margin-left: auto; align-self: center; padding-left: 1rem; }
 .banner .ctime b { font-size: 1.5rem; }
 @media (max-width: 900px) { .banner { flex-wrap: wrap; } .banner .clock { padding-left: 0; } }
-body.k-mini .banner .csync { display: none; }
+body.k-mini .banner .csync, body.k-mini .banner .cbox { display: none; }
 
 /* this network (admin view) */
 .net-card { grid-column: 1 / -1; }
