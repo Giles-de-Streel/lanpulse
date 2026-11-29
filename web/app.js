@@ -211,7 +211,7 @@ function renderQuick(items, x) {
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("history")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
       <b>History</b><span>${n ? `${n} outage${n === 1 ? "" : "s"} in 24 h` : "no outages in 24 h"}</span><i aria-hidden="true">↗</i></a>`);
   }
-  // hands-on tests run from the box (the page asks for the administrator sign-in)
+  // hands-on tests run from the box (anyone on the local network)
   el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("tools")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
     <b>Tools</b><span>ping, traceroute, DNS, ARP</span><i aria-hidden="true">↗</i></a>`);
 
@@ -1802,9 +1802,9 @@ function toolsLists(x) {
 }
 
 function toolsAuth() {
-  // "" = can run; otherwise why not: demo (no box behind this page), loading, or signin
+  // "" = can run; otherwise why not: demo (no box behind this page) or loading. No sign-in needed.
   if (!SESSION) return settings.source !== "local" || TOOLS.noBox ? "demo" : "loading";
-  return SESSION.signed_in ? "" : "signin";
+  return "";
 }
 
 function toolsKioskReturn() {
@@ -1843,11 +1843,11 @@ function viewTools(x) {
   if (a !== TOOLS.authKey) {
     TOOLS.authKey = a;
     $("#t-auth").innerHTML = a === "demo"
-      ? `<p class="warning">This is the demo. On a lanpulse box this page runs these tests from the box's own network connection (administrator sign-in needed).</p>`
+      ? `<p class="warning">This is the demo: each test plays back a sample result for the made-up Example Site. On a lanpulse box these tests really run, from the box's own network connection.</p>`
       : a === "signin" ? `<p class="warning">Sign in as administrator to run tests from the box. <button type="button" id="t-signin">Administrator sign-in</button></p>`
       : a === "loading" ? `<p class="help">Connecting to the box…</p>` : "";
     $("#t-signin")?.addEventListener("click", () => { AFTER_SIGNIN = () => renderView(LAST_SNAP); openSignIn("Sign in to run network tests from the box."); });
-    const go = $("#t-go"); if (go) go.disabled = !!a;
+    const go = $("#t-go"); if (go) go.disabled = a === "loading";
     if (!a) toolsAvailable();
   }
 }
@@ -1891,7 +1891,7 @@ function toolsForm(target) {
       ${tg ? `<label class="opt grow">${tg[0]} <input id="t-target" name="target" value="${esc(target)}" placeholder="${esc(tg[1])}"
         list="${d.target === "mac" ? "lp-macs" : "lp-hosts"}" spellcheck="false" autocapitalize="off" required></label>` : ""}
       ${d.opts.map((o) => toolOpt(o, d)).join("")}
-      <button id="t-go" type="submit"${toolsAuth() || missing ? " disabled" : ""}>Run</button>
+      <button id="t-go" type="submit"${toolsAuth() === "loading" || missing ? " disabled" : ""}>Run</button>
     </div>
     ${missing ? `<p class="help">Not installed on this box. Running <code>sudo box/setup.sh</code> again installs it.</p>` : ""}
     ${d.id === "arpscan" ? `<p class="help">Sends one question to every address on the box's network (takes about 10 seconds).</p>` : ""}
@@ -1913,6 +1913,7 @@ async function toolsRun(override) {
   TOOLS.runs.unshift(run);
   TOOLS.runs = TOOLS.runs.slice(0, 12);
   toolsDrawRuns();
+  if (toolsAuth() === "demo") { run.demo = true; demoToolPlay(run); return; }
   try {
     const [r, j] = await api("api/tools/run", { method: "POST", body: JSON.stringify(req) });
     if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
@@ -1984,7 +1985,8 @@ async function toolsRunClick(e) {
   const run = TOOLS.runs[+(b.dataset.stop ?? b.dataset.again ?? b.dataset.copyrun ?? b.dataset.closeRun)];
   if (b.dataset.ping) { toolsSelect("ping", b.dataset.ping); toolsRun({ tool: "ping", target: b.dataset.ping, count: 4 }); return; }
   if (!run) return;
-  if (b.dataset.stop != null) await api("api/tools/stop", { method: "POST", body: JSON.stringify({ id: run.id }) });
+  if (b.dataset.stop != null && run.demo) run.stopped = true;
+  else if (b.dataset.stop != null) await api("api/tools/stop", { method: "POST", body: JSON.stringify({ id: run.id }) });
   else if (b.dataset.again != null) toolsRun(run.req);
   else if (b.dataset.closeRun != null) { TOOLS.runs.splice(TOOLS.runs.indexOf(run), 1); toolsDrawRuns(); }
   else if (b.dataset.copyrun != null) {
@@ -1992,6 +1994,100 @@ async function toolsRunClick(e) {
     catch { b.textContent = "Couldn't copy"; }
     setTimeout(() => (b.textContent = "Copy"), 2000);
   }
+}
+
+// Demo (GitHub Pages): no box to run tests on, so each tool plays back a made-up but realistic
+// result built from the demo site's invented devices (192.168.1.x, 02:00:5E MACs, documentation IPs).
+function demoToolRun(req) {
+  const x = LAST_SNAP?.extras || {};
+  const devs = mergedDevices(x).filter((d) => d.ip).sort((a, b) => ipNum(a.ip) - ipNum(b.ip));
+  const gw = x.netcheck?.gateway || "192.168.1.1";
+  const t = (req.target || "").trim();
+  const known = devs.find((d) => d.ip === t);
+  const isLocal = t === gw || !!known || /^192\.168\./.test(t);
+  const ipOf = (h) => /^[\d.]+$/.test(h) ? h : h === "example.com" ? "203.0.113.80" : `198.51.100.${10 + (h.length * 7) % 200}`;
+  const ms = (base, i) => (base + ((i * 37) % 10) / 10 * base * 0.3).toFixed(base < 2 ? 3 : 1);
+  if ((TOOL_DEFS.find((d) => d.id === req.tool) || {}).target && !t) return { text: "Enter an address first.\n", code: 2 };
+  if (t && (t.startsWith("-") || /[\s;&|$`'"<>]/.test(t) && req.tool !== "http"))
+    return { text: "That doesn't look like a host name or IP address.\n", code: 2 };
+  const ip = ipOf(t), base = isLocal ? 0.9 : 18;
+  const hops = (n) => {
+    const path = [[gw, "router.lan"], ["100.64.0.1", ""], ["198.51.100.1", "core1.example-isp.net"], ["198.51.100.17", "edge2.example-isp.net"],
+      ["203.0.113.9", "peer.example-transit.net"]];
+    return [...(isLocal ? [] : path), [ip, t]].map(([h, name], i) => ({ h, name: n && name ? `${name} (${h})` : h, ms: isLocal ? 0.8 : 1 + i * 4.5 }));
+  };
+  switch (req.tool) {
+    case "ping": {
+      const c = Math.max(1, Math.min(50, +req.count || 4));
+      const lines = Array.from({ length: c }, (_, i) => `64 bytes from ${ip}: icmp_seq=${i + 1} ttl=${isLocal ? 64 : 57} time=${ms(base, i)} ms`);
+      return { text: `$ ping -c ${c} -W 2 ${t}\n\nPING ${t} (${ip}) 56(84) bytes of data.\n${lines.join("\n")}\n\n--- ${t} ping statistics ---\n${c} packets transmitted, ${c} received, 0% packet loss\nrtt min/avg/max/mdev = ${ms(base, 0)}/${ms(base, 3)}/${ms(base, 7)}/0.120 ms\n` };
+    }
+    case "traceroute": {
+      const h = hops(req.names !== false);
+      return { text: `$ traceroute${req.names === false ? " -n" : ""} -w 2 -q 2 -m 30 ${t}\n\ntraceroute to ${t} (${ip}), 30 hops max, 60 byte packets\n` +
+        h.map((x, i) => `${String(i + 1).padStart(2)}  ${x.name}  ${x.ms.toFixed(3)} ms  ${(x.ms * 1.04).toFixed(3)} ms`).join("\n") + "\n" };
+    }
+    case "mtr": {
+      const c = Math.max(3, Math.min(30, +req.count || 10)), h = hops(req.names !== false);
+      return { text: `$ mtr -r -w -b -c ${c} ${t}\n\nHOST: lanpulse${" ".repeat(26)}Loss%   Snt   Last   Avg  Best  Wrst StDev\n` +
+        h.map((x, i) => `${String(i + 1).padStart(3)}.|-- ${x.name.padEnd(34)} ${(i === 1 && !isLocal ? "10.0" : "0.0").padStart(5)}%${String(c).padStart(6)} ${x.ms.toFixed(1).padStart(6)} ${(x.ms * 1.1).toFixed(1).padStart(5)} ${(x.ms * 0.9).toFixed(1).padStart(5)} ${(x.ms * 1.6).toFixed(1).padStart(5)}   0.4`).join("\n") +
+        (isLocal ? "" : "\n\nLoss at one middle hop only, with none at the end, is usually a router that is slow to answer tests, not real loss.") + "\n" };
+    }
+    case "nslookup": {
+      if (/^[\d.]+$/.test(t)) {
+        const d = devs.find((v) => v.ip === t);
+        return { text: `$ nslookup ${t}\n\n${d ? `${t.split(".").reverse().join(".")}.in-addr.arpa\tname = ${(d.name || "device").replace(/\W+/g, "-").toLowerCase()}.lan.` : `** server can't find ${t.split(".").reverse().join(".")}.in-addr.arpa: NXDOMAIN`}\n` };
+      }
+      return { text: `$ nslookup ${req.type && req.type !== "A" ? `-type=${req.type} ` : ""}${t}${req.server ? ` ${req.server}` : ""}\n\nServer:\t\t${req.server || gw}\nAddress:\t${req.server || gw}#53\n\nNon-authoritative answer:\nName:\t${t}\nAddress: ${ip}\n` };
+    }
+    case "dig": {
+      const q = /^[\d.]+$/.test(t) ? "PTR" : (req.type || "A");
+      const ans = q === "MX" ? `10 mail.${t}.` : q === "TXT" ? `"v=spf1 -all"` : q === "AAAA" ? "2001:db8::80" : q === "NS" ? `ns1.${t}.` : q === "PTR" ? "host.example.net." : ip;
+      if (req.short) return { text: `$ dig ${req.server ? `@${req.server} ` : ""}${q === "PTR" ? `-x ${t}` : `${t} ${q}`} +short\n\n${ans}\n` };
+      return { text: `$ dig ${req.server ? `@${req.server} ` : ""}${q === "PTR" ? `-x ${t}` : `${t} ${q}`}\n\n;; ->>HEADER<<- opcode: QUERY, status: NOERROR\n;; flags: qr rd ra; QUERY: 1, ANSWER: 1\n\n;; QUESTION SECTION:\n;${t}.\t\t\tIN\t${q}\n\n;; ANSWER SECTION:\n${t}.\t\t300\tIN\t${q}\t${ans}\n\n;; Query time: 21 msec\n;; SERVER: ${req.server || gw}#53(${req.server || gw}) (UDP)\n` };
+    }
+    case "neighbours": {
+      const rows = [{ ip: gw, mac: "02:00:5e:00:00:01", iface: "eth0", state: "REACHABLE", router: true },
+        ...devs.filter((d) => d.mac && d.ip !== gw).slice(0, 14).map((d, i) => ({ ip: d.ip, mac: d.mac.toLowerCase(), iface: "eth0", state: d.online === false ? "FAILED" : i % 3 ? "STALE" : "REACHABLE", router: false }))];
+      return { text: rows.map((r) => `${r.ip.padEnd(16)} ${r.mac.padEnd(18)} ${r.state.toLowerCase()}`).join("\n") + "\n", rows };
+    }
+    case "arpscan": {
+      const on = devs.filter((d) => d.mac && d.online !== false);
+      return { text: `$ arp-scan --localnet --retry=2 --quiet\n\nInterface: eth0, IPv4: 192.168.1.5\nStarting arp-scan with 256 hosts\n${gw}\t02:00:5e:00:00:01\n${on.map((d) => `${d.ip}\t${d.mac.toLowerCase()}`).join("\n")}\n\n256 hosts scanned in 1.9 seconds. ${on.length + 1} responded\n` };
+    }
+    case "ports": {
+      const open = t === gw ? [53, 80, 443] : /printer/i.test(known?.name || "") ? [80, 443, 631, 9100] : /nas|server/i.test(known?.name || "") ? [22, 80, 139, 445, 5000] : isLocal ? [80] : [80, 443];
+      const list = !req.ports || req.ports === "common" ? [21, 22, 23, 25, 53, 80, 139, 443, 445, 631, 3389, 5000, 8080, 9100] : req.ports.split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => n > 0 && n < 65536);
+      return { text: `Checking ${list.length} TCP port(s) on ${t} (${ip})…\n\n` + list.map((p) => `${String(p).padStart(5)}/tcp  ${open.includes(p) ? "open      " : "closed    "} ${open.includes(p) ? "1 ms" : "    "}`).join("\n") + `\n\n${list.filter((p) => open.includes(p)).length} open of ${list.length} checked.\n` };
+    }
+    case "nmap":
+      return { text: `$ nmap -F -T4 --host-timeout 90s ${t}\n\nNmap scan report for ${t} (${ip})\nHost is up (0.0012s latency).\nNot shown: 97 closed tcp ports (reset)\nPORT    STATE SERVICE\n80/tcp  open  http\n443/tcp open  https\n${t === gw ? "53/tcp  open  domain\n" : ""}\nNmap done: 1 IP address (1 host up) scanned in 1.41 seconds\n` };
+    case "http": {
+      const u = /^https?:\/\//.test(t) ? t : `http://${t}`;
+      return { text: `$ curl -sS -o /dev/null -D - --max-time 15 -L ${u}\n\nHTTP/1.1 200 OK\nContent-Type: text/html; charset=UTF-8\nServer: example\nCache-Control: no-cache\n\n-- result --\nstatus 200   final address ${u.replace(/\/?$/, "/")}\nname lookup 0.004s   connect 0.012s   secure setup ${u.startsWith("https") ? "0.041" : "0.000"}s\nfirst byte 0.063s   total 0.065s   address ${ip}:${u.startsWith("https") ? 443 : 80}\n` };
+    }
+    case "addresses":
+      return { text: `== Addresses\nlo               UNKNOWN        127.0.0.1/8 ::1/128\neth0             UP             192.168.1.5/24 2001:db8:1::5/64\nwlan0            UP             192.168.1.6/24\n\n== Routes (IPv4)\ndefault via ${gw} dev eth0 proto dhcp src 192.168.1.5 metric 100\ndefault via ${gw} dev wlan0 proto dhcp src 192.168.1.6 metric 600\n192.168.1.0/24 dev eth0 proto kernel scope link src 192.168.1.5\n\n== DNS servers\nGlobal: ${gw}\n\n== Wi-Fi\nInterface wlan0\n\tssid Example-Office\n\tchannel 36 (5180 MHz), width: 80 MHz\n` };
+    case "wake": {
+      if (!/^([0-9a-f]{2}[:-]?){5}[0-9a-f]{2}$/i.test(t)) return { text: "Enter the device's MAC address, like 3c:22:fb:12:34:56.\n", code: 2 };
+      return { text: `Wake-on-LAN packet for ${t.toLowerCase()} sent to 192.168.1.255 (eth0) (UDP ports 9 and 7).\nThe device must have Wake-on-LAN turned on (BIOS/firmware and network adapter) and be on a cable.\n` };
+    }
+  }
+  return { text: "Unknown tool.\n", code: 2 };
+}
+
+function demoToolPlay(run) {
+  const res = demoToolRun(run.req);
+  const lines = res.text.split(/(?<=\n)/);
+  let i = 0;
+  const tick = () => {
+    if (run.stopped) { run.out += "\n[stopped]\n"; run.done = true; run.code = 130; toolsDrawRun(run); return; }
+    run.out += lines.slice(i, i + 2).join(""); i += 2;
+    if (i >= lines.length) { run.done = true; run.code = res.code || 0; run.rows = res.rows; }
+    toolsDrawRun(run);
+    if (!run.done) setTimeout(tick, run.req.tool === "ping" || run.req.tool === "mtr" ? 450 : 120);
+  };
+  setTimeout(tick, 250);
 }
 
 // ---------------------------------------------------------------- History page (?view=history)

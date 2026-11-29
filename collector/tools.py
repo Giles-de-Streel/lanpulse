@@ -5,7 +5,7 @@ for the dashboard's Tools page (?view=tools).
 Runs on the box itself (systemd lanpulse-tools.service), so every test is made from the box's own
 network connection, the same one the monitoring uses, not from inside a container. It listens ONLY
 on a Unix socket ($APP/tools-run/tools.sock, mode 600, root). The collector container reaches it
-through that socket after checking the administrator sign-in; nothing is opened on the network.
+through that socket (anyone on the local network may use the Tools page); nothing is opened on the network.
 
 Safety rules:
   - only the tools listed in TOOLS can run, each with fixed arguments built here (never a shell)

@@ -12,6 +12,7 @@
 │  data/snapshot.json ◄── lanpulse-web (Caddy) :8080 serves web/ + data/                  │
 │                                                                                         │
 │  NetAlertX :20211 (device discovery)   Speedtest Tracker :8765 (ISP speed history)      │
+│  lanpulse-tools.service (host) ◄─Unix socket─ collector /api/tools: Tools page tests    │
 └─────────────────────────────────────────────────────────────────────────────────────────┘
           ▲ LAN / tunnel                                    ▲ HTTPS
    wall screen (kiosk), phones, PCs              GitHub Pages copy of web/ reading a cloud snapshot
@@ -66,5 +67,8 @@ PROVIDERS.mything = {
 | `kuma-ntfy.sh [--test]` | ntfy phone alerts on every monitor |
 | `kiosk-setup.sh [user] [url]` | auto-login wall screen |
 | `backup.sh` | nightly data tarball (cron) |
+
+The Tools page (`?view=tools`: ping, traceroute, DNS, ARP table and more) is described in
+[network-tools.md](network-tools.md).
 
 The `kuma-*` scripts edit Uptime Kuma's SQLite database directly while Kuma is stopped for a few seconds, and they back it up first. Kuma has no supported REST API for this. If a future Kuma version changes its schema, these scripts are the place to update.

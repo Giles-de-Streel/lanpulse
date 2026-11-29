@@ -1061,7 +1061,8 @@ def detect_router(gw):
 
 # Hands-on network tools (ping, traceroute, DNS, ARP table…) run on the box itself by
 # collector/tools.py (lanpulse-tools.service). It listens only on a Unix socket shared with this
-# container; this API checks the administrator sign-in and passes the request through.
+# container; this API passes requests through. No sign-in: anyone on the local network may run the
+# tests (Caddy refuses /api/* from outside private addresses); the service limits what can run.
 TOOLS_SOCK = os.environ.get("LANPULSE_TOOLS_SOCK", "/tools/tools.sock")
 
 
@@ -1174,9 +1175,7 @@ class SettingsAPI(BaseHTTPRequestHandler):
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
             return self._send(200, self._network())
-        if path == "/api/tools":
-            if not self._signed_in():
-                return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
+        if path == "/api/tools":                     # open to the local network, like the dashboard
             return self._send(200, tools_call({"op": "list"}))
         if path == "/api/settings":
             if not self._signed_in():
@@ -1279,9 +1278,7 @@ class SettingsAPI(BaseHTTPRequestHandler):
                                         "error": "Still working on it. Check again in a minute."})
             WAKE.set()
             return self._send(200, {**res, **({} if kind == "wifi_scan" else {"state": self._network()})})
-        if path in ("/api/tools/run", "/api/tools/poll", "/api/tools/stop"):   # signed in
-            if not self._signed_in():
-                return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
+        if path in ("/api/tools/run", "/api/tools/poll", "/api/tools/stop"):   # no sign-in needed
             res = tools_call({**req, "op": path.rsplit("/", 1)[1]})
             return self._send(200 if "error" not in res else (503 if res.get("missing") else 400), res)
         if path != "/api/router":

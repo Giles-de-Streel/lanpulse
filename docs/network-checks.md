@@ -65,6 +65,12 @@ they open in place with a Back button and return by themselves after 5 minutes.
   Fair (to −70), Weak (to −80) or Poor, with a per-access-point summary when there is more than one.
   Band and link-speed columns appear only when the router reports them.
 
+## Network tools page
+
+The **Tools** button under the banner (`?view=tools`) runs ping, traceroute, MTR, nslookup, dig, the
+ARP table, ARP scan, port checks, nmap, web checks and Wake-on-LAN from the box. No sign-in is needed.
+See [network-tools.md](network-tools.md).
+
 ## History page
 
 The **History** button under the banner (`?view=history`) shows the last 24 hours, 7 days or 30 days:
