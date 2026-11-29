@@ -21,6 +21,8 @@ internet even if port 8080 is forwarded by mistake.
 | ARP scan | Asks every address on the box's network who is there (`arp-scan --localnet`) | none |
 | Port check | Which TCP ports answer: a common list, or your own (e.g. `22, 80, 8000-8010`, at most 200) | IPv4 or IPv6 |
 | nmap | Port scan (top 100 ports) that names the services | identify the software (`-sV`, slower) |
+| TLS ciphers | `nmap --script ssl-enum-ciphers`: every TLS version and cipher suite the server accepts, each graded A (strong) to F, plus the overall "least strength". Use the server's name rather than its IP, so it presents the right certificate (SNI) | ports (default 443, up to 10) |
+| whois | Who a domain or IP address is registered to: registrar, dates, name servers, network owner | none |
 | Web check | Fetches a page: headers, redirects, timings (name lookup, connect, TLS, first byte) | follow redirects, accept bad certificates |
 | Box addresses | The box's addresses, routes, DNS servers and Wi-Fi connection | none |
 | Wake-on-LAN | Sends a magic packet to wake a computer by its MAC | none |
@@ -33,7 +35,7 @@ and a **Ping** button on each row. `?view=tools&tool=dig&target=example.com` ope
 address filled in.
 
 A tool that isn't installed on the box is greyed out. `box/setup.sh` installs the optional ones
-(nmap, arp-scan, mtr, traceroute, dig).
+(nmap, arp-scan, mtr, traceroute, dig, whois).
 
 On the GitHub Pages demo, each tool plays back a made-up sample result for the Example Site, so you
 can see how the page works.

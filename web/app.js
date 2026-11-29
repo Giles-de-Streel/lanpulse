@@ -1758,6 +1758,8 @@ const TOOL_DEFS = [
   { id: "arpscan", name: "ARP scan", what: "Ask every address on the network who is there", target: null, opts: [] },
   { id: "ports", name: "Port check", what: "Which TCP ports answer on a device", target: "host", opts: ["ports", "family"] },
   { id: "nmap", name: "nmap", what: "Port scan that names the services", target: "host", opts: ["versions", "family"] },
+  { id: "tls", name: "TLS ciphers", what: "TLS versions and ciphers a server accepts, graded (nmap)", target: "host", opts: ["tlsports", "family"] },
+  { id: "whois", name: "whois", what: "Who a domain or IP address is registered to", target: "name", opts: [] },
   { id: "http", name: "Web check", what: "Fetch a web page: status, redirects, timings", target: "url", opts: ["follow", "insecure"] },
   { id: "addresses", name: "Box addresses", what: "The box's own addresses, routes and DNS servers", target: null, opts: [] },
   { id: "wake", name: "Wake-on-LAN", what: "Wake a sleeping computer by its MAC", target: "mac", opts: [] },
@@ -1783,6 +1785,7 @@ function toolOpt(o, d) {
     short: `<label class="opt check"><input name="short" type="checkbox"> Short answer</label>`,
     trace: `<label class="opt check"><input name="trace" type="checkbox"> Follow from the root servers</label>`,
     ports: `<label class="opt">Ports <input name="ports" value="common" placeholder="common, or 22, 80, 8000-8010" spellcheck="false"></label>`,
+    tlsports: `<label class="opt">Ports <input name="ports" value="443" placeholder="443, 8443" spellcheck="false"></label>`,
     versions: `<label class="opt check"><input name="versions" type="checkbox"> Identify the software (slower)</label>`,
     follow: `<label class="opt check"><input name="follow" type="checkbox" checked> Follow redirects</label>`,
     insecure: `<label class="opt check"><input name="insecure" type="checkbox"> Accept bad certificates</label>`,
@@ -1895,7 +1898,8 @@ function toolsForm(target) {
     </div>
     ${missing ? `<p class="help">Not installed on this box. Running <code>sudo box/setup.sh</code> again installs it.</p>` : ""}
     ${d.id === "arpscan" ? `<p class="help">Sends one question to every address on the box's network (takes about 10 seconds).</p>` : ""}
-    ${d.id === "nmap" || d.id === "ports" ? `<p class="help">Only scan devices on your own network, or ones you look after.</p>` : ""}`;
+    ${d.id === "nmap" || d.id === "ports" || d.id === "tls" ? `<p class="help">Only scan devices on your own network, or ones you look after.</p>` : ""}
+    ${d.id === "tls" ? `<p class="help">Use the server's name (e.g. example.com), not just its IP address, so it shows the right certificate. Each cipher is graded A (strong) to F; the lowest grade is the server's overall score. Takes up to a minute per port.</p>` : ""}`;
   if (tg && !FROM_KIOSK_VIEW) $("#t-target").focus();
 }
 
@@ -2062,6 +2066,57 @@ function demoToolRun(req) {
     }
     case "nmap":
       return { text: `$ nmap -F -T4 --host-timeout 90s ${t}\n\nNmap scan report for ${t} (${ip})\nHost is up (0.0012s latency).\nNot shown: 97 closed tcp ports (reset)\nPORT    STATE SERVICE\n80/tcp  open  http\n443/tcp open  https\n${t === gw ? "53/tcp  open  domain\n" : ""}\nNmap done: 1 IP address (1 host up) scanned in 1.41 seconds\n` };
+    case "tls": {
+      const p = (req.ports || "443").split(/[,\s]+/).filter(Boolean)[0] || "443";
+      return { text: `$ nmap -Pn -p ${p} --script ssl-enum-ciphers --host-timeout 150s ${t}
+
+Nmap scan report for ${t} (${ip})
+Host is up (0.0021s latency).
+
+PORT    STATE SERVICE
+${p}/tcp open  https
+| ssl-enum-ciphers:
+|   TLSv1.2:
+|     ciphers:
+|       TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 (secp256r1) - A
+|       TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384 (secp256r1) - A
+|       TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256 (secp256r1) - A
+|       TLS_RSA_WITH_AES_128_CBC_SHA (rsa 2048) - A
+|     compressors:
+|       NULL
+|     cipher preference: server
+|   TLSv1.3:
+|     ciphers:
+|       TLS_AKE_WITH_AES_128_GCM_SHA256 (ecdh_x25519) - A
+|       TLS_AKE_WITH_AES_256_GCM_SHA384 (ecdh_x25519) - A
+|       TLS_AKE_WITH_CHACHA20_POLY1305_SHA256 (ecdh_x25519) - A
+|     cipher preference: server
+|_  least strength: A
+
+Nmap done: 1 IP address (1 host up) scanned in 2.87 seconds
+` };
+    }
+    case "whois": {
+      if (/^[\d.]+$/.test(t)) return { text: `$ whois ${t}
+
+# Sample answer (documentation range)
+NetRange:       ${t.replace(/\.\d+$/, ".0")} - ${t.replace(/\.\d+$/, ".255")}
+OrgName:        Example Internet Provider
+Country:        US
+RegDate:        2010-04-01
+Updated:        2024-06-12
+${/^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(t) ? "\nThis is a private address: it isn't registered to anyone; every home and office network can use it.\n" : ""}` };
+      return { text: `$ whois ${t}
+
+   Domain Name: ${t.toUpperCase()}
+   Registrar: Example Registrar, Inc.
+   Creation Date: 1995-08-14T04:00:00Z
+   Registry Expiry Date: 2027-08-13T04:00:00Z
+   Name Server: NS1.${t.toUpperCase()}
+   Name Server: NS2.${t.toUpperCase()}
+   DNSSEC: signedDelegation
+` };
+    }
     case "http": {
       const u = /^https?:\/\//.test(t) ? t : `http://${t}`;
       return { text: `$ curl -sS -o /dev/null -D - --max-time 15 -L ${u}\n\nHTTP/1.1 200 OK\nContent-Type: text/html; charset=UTF-8\nServer: example\nCache-Control: no-cache\n\n-- result --\nstatus 200   final address ${u.replace(/\/?$/, "/")}\nname lookup 0.004s   connect 0.012s   secure setup ${u.startsWith("https") ? "0.041" : "0.000"}s\nfirst byte 0.063s   total 0.065s   address ${ip}:${u.startsWith("https") ? 443 : 80}\n` };

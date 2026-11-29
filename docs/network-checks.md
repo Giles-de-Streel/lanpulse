@@ -68,7 +68,7 @@ they open in place with a Back button and return by themselves after 5 minutes.
 ## Network tools page
 
 The **Tools** button under the banner (`?view=tools`) runs ping, traceroute, MTR, nslookup, dig, the
-ARP table, ARP scan, port checks, nmap, web checks and Wake-on-LAN from the box. No sign-in is needed.
+ARP table, ARP scan, port checks, nmap, TLS cipher checks, whois, web checks and Wake-on-LAN from the box. No sign-in is needed.
 See [network-tools.md](network-tools.md).
 
 ## History page

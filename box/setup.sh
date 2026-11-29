@@ -21,7 +21,7 @@ pkg_refresh
 command -v docker >/dev/null || pkg_install required docker
 pkg_install required python3 sqlite3 curl openssl iproute2 iw avahi ping
 pkg_install optional nmap arp-scan mtr iperf3 traceroute dig ethtool wavemon \
-  speedtest net-tools snmp smartmontools upnpc avahi-browse age git
+  speedtest net-tools snmp smartmontools upnpc avahi-browse age git whois
 [ "$ADMIN_USER" != root ] && usermod -aG docker "$ADMIN_USER"
 systemctl enable --now docker >/dev/null
 compose_ok || pkg_install optional compose

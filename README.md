@@ -56,7 +56,7 @@ Keep your site CSVs somewhere private (your own repo or the box). They describe 
 
 ## What `setup.sh` does
 
-- installs Docker from the distro's own packages, keeping an existing Docker (for example docker-ce) if there is one, plus CLI tools: nmap, arp-scan, mtr, iperf3, wavemon, speedtest-cli, snmp, smartctl. A tool the distro doesn't package is skipped
+- installs Docker from the distro's own packages, keeping an existing Docker (for example docker-ce) if there is one, plus CLI tools: nmap, arp-scan, mtr, iperf3, wavemon, speedtest-cli, snmp, smartctl, whois. A tool the distro doesn't package is skipped
 - runs the stack in `/opt/monitor`
 
   | Service | Port |
@@ -73,7 +73,7 @@ Keep your site CSVs somewhere private (your own repo or the box). They describe 
 - installs OS updates nightly (kiosk setup) and reboots at 04:15 only when an update needs it
 - pins every container image to a tested version and caps container and system logs
 - runs a heartbeat every 5 minutes when `LANPULSE_HEARTBEAT_URL` is set (see below)
-- runs `lanpulse-tools.service` for the dashboard's **Network tools** page (`?view=tools`, the Tools button on the main page). It offers ping, traceroute, MTR, nslookup, dig, the ARP/neighbour table, ARP scan, port check, nmap, web check, the box's addresses and routes, and Wake-on-LAN. The tests run from the box's own connection. Anyone on the local network can use it, with no sign-in needed (`/api` is refused from outside private addresses). See [docs/network-tools.md](docs/network-tools.md). The service listens only on a Unix socket shared with the collector, builds fixed command lines (no shell), checks every target, and is sandboxed by systemd
+- runs `lanpulse-tools.service` for the dashboard's **Network tools** page (`?view=tools`, the Tools button on the main page). It offers ping, traceroute, MTR, nslookup, dig, the ARP/neighbour table, ARP scan, port check, nmap, TLS ciphers (nmap ssl-enum-ciphers), whois, web check, the box's addresses and routes, and Wake-on-LAN. The tests run from the box's own connection. Anyone on the local network can use it, with no sign-in needed (`/api` is refused from outside private addresses). See [docs/network-tools.md](docs/network-tools.md). The service listens only on a Unix socket shared with the collector, builds fixed command lines (no shell), checks every target, and is sandboxed by systemd
 
 It is safe to re-run, for example after a `git pull`.
 

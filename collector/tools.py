@@ -159,6 +159,30 @@ def t_nmap(r):
     return [*a, "-T4", "--host-timeout", "90s", t], 120
 
 
+def t_tls(r):
+    """nmap ssl-enum-ciphers: TLS versions and cipher suites a server accepts, each graded A-F.
+    Give the name (not only the IP) so the server is asked for the right certificate (SNI)."""
+    t = host(r.get("target"))
+    spec = str(r.get("ports") or "443").strip()
+    ports = []
+    for part in re.split(r"[,\s]+", spec):
+        if not part:
+            continue
+        if not re.match(r"^\d{1,5}$", part) or not 1 <= int(part) <= 65535:
+            raise Bad(f"'{part}' isn't a port number (use e.g. 443 or 443, 8443).")
+        ports.append(part)
+    if not ports or len(ports) > 10:
+        raise Bad("Give 1 to 10 ports, e.g. 443 or 443, 8443.")
+    return [which("nmap"), *family(r), "-Pn", "-p", ",".join(ports), "--script", "ssl-enum-ciphers",
+            "--host-timeout", "150s", t], 180
+
+
+def t_whois(r):
+    """Who a domain or IP address is registered to (registrar, dates, network owner)."""
+    t = host(r.get("target"), "name")
+    return [which("whois"), t], 40
+
+
 def t_arpscan(r):
     a = [which("arp-scan"), "--localnet", "--retry=2", "--quiet"]
     if r.get("iface"):
@@ -316,6 +340,8 @@ TOOLS = {
     "arpscan":    (t_arpscan, False, ["arp-scan"]),
     "ports":      (py_ports, True, []),
     "nmap":       (t_nmap, False, ["nmap"]),
+    "tls":        (t_tls, False, ["nmap"]),
+    "whois":      (t_whois, False, ["whois"]),
     "http":       (t_http, False, ["curl"]),
     "addresses":  (t_addresses, False, ["ip"]),
     "wake":       (py_wake, True, ["ip"]),
