@@ -1050,6 +1050,7 @@ function renderAdminPanel() {
           ${tool(3001, "Uptime Kuma", "Add or change monitored devices, alerts and notifications")}
           ${tool(20211, "NetAlertX", "Every device on the network, names, new-device alerts")}
           ${tool(8765, "Speedtest Tracker", "Internet speed history and test schedule")}
+          <a class="toolcard" href="./?view=tools${FROM_KIOSK ? "&from=kiosk" : ""}"${FROM_KIOSK ? "" : ` target="_blank" rel="noopener"`}><b>Network tools</b><span>Ping, traceroute, DNS lookups (nslookup, dig), ARP table, port check, Wake-on-LAN, run from the box</span></a>
           <a id="ap-repo" class="toolcard" href="${REPO_URL}" target="_blank" rel="noopener" data-popup="lanpulse-repo"><b>lanpulse on GitHub</b><span>Source code, setup guide and updates. Opens in a smaller window.</span></a>
         </div>
       </div>
@@ -1436,7 +1437,10 @@ async function openWifi() {
   scan();
 }
 
-loadBoxSettings().then(() => { if (LAST_SNAP && canRename()) render(LAST_SNAP); });   // adds the ✎ buttons
+loadBoxSettings().then(() => {
+  if (VIEW === "tools") { TOOLS.noBox = !SESSION; if (LAST_SNAP) renderView(LAST_SNAP); return; }
+  if (LAST_SNAP && canRename()) render(LAST_SNAP);   // adds the ✎ buttons
+});
 setInterval(loadBoxSettings, 60_000);
 
 // ---------------------------------------------------------------- detail pages (?view=devices | wifi)
@@ -1472,12 +1476,14 @@ function renderView(snap) {
   for (const id of ["#banner", "#groups", "#side", "#details", "#setup", "#warning", "#admin-panel"]) { const e = $(id); if (e) e.hidden = true; }
   const v = $("#view");
   v.hidden = false;
-  const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "history" ? "History" : "Devices on the network";
+  const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "history" ? "History"
+    : VIEW === "tools" ? "Network tools" : "Devices on the network";
   document.title = `${title} · ${site.name || "lanpulse"}`;
   $("#site-name").textContent = title;
   $("#site-desc").textContent = site.name || "";
   $("#updated").textContent = snap.generated ? `Updated ${ago(snap.generated)}` : "";
   $("#updated").dataset.t = snap.generated || "";
+  if (VIEW === "tools") { viewTools(x); toolsKioskReturn(); return; }
   if (!v.dataset.built) {
     v.dataset.built = VIEW;
     const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>`
@@ -1733,6 +1739,255 @@ function viewWifi(x) {
   CSV = { name: "wifi-signal", head: ["Device", "IP", "MAC", "Access point", "Band (GHz)", "Signal (dBm)", "Rating", "Link speed (Mbps)"],
     rows: rows.map((c) => [c.name || "", c.ip || "", (c.mac || "").toUpperCase(), c.link.node || "", c.link.band ?? "",
       c.link.rssi != null ? Math.round(c.link.rssi) : "", rate(c.link.rssi)?.[2] || "", c.link.rate_mbps ? Math.round(c.link.rate_mbps) : ""]) };
+}
+
+// ---------------------------------------------------------------- Tools page (?view=tools)
+// Hands-on tests run by the box itself (collector/tools.py on the box, through the signed-in API):
+// ping, traceroute, DNS lookups, the ARP table and more. Output streams in while a test runs.
+const TOOL_DEFS = [
+  { id: "ping", name: "Ping", what: "Does it answer, and how fast?", target: "host", opts: ["count", "family"] },
+  { id: "traceroute", name: "Traceroute", what: "The route (hops) to an address", target: "host", opts: ["names", "family"] },
+  { id: "mtr", name: "MTR", what: "Traceroute that pings every hop: shows where loss starts", target: "host", opts: ["count", "names", "family"] },
+  { id: "nslookup", name: "nslookup", what: "Look up a name or address", target: "name", opts: ["type", "server"] },
+  { id: "dig", name: "dig", what: "Detailed DNS lookup", target: "name", opts: ["type", "server", "short", "trace"] },
+  { id: "neighbours", name: "ARP table", what: "Addresses the box has talked to, with their MACs", target: null, opts: ["nfamily"] },
+  { id: "arpscan", name: "ARP scan", what: "Ask every address on the network who is there", target: null, opts: [] },
+  { id: "ports", name: "Port check", what: "Which TCP ports answer on a device", target: "host", opts: ["ports", "family"] },
+  { id: "nmap", name: "nmap", what: "Port scan that names the services", target: "host", opts: ["versions", "family"] },
+  { id: "http", name: "Web check", what: "Fetch a web page: status, redirects, timings", target: "url", opts: ["follow", "insecure"] },
+  { id: "addresses", name: "Box addresses", what: "The box's own addresses, routes and DNS servers", target: null, opts: [] },
+  { id: "wake", name: "Wake-on-LAN", what: "Wake a sleeping computer by its MAC", target: "mac", opts: [] },
+];
+const TOOL_TARGET = {
+  host: ["Address or name", "e.g. 192.168.1.1 or example.com"],
+  name: ["Name or address", "e.g. example.com, or an IP for a reverse lookup"],
+  url: ["Web address", "e.g. http://192.168.1.1 or https://example.com"],
+  mac: ["MAC address", "e.g. 3c:22:fb:12:34:56"],
+};
+const DNS_TYPES = ["A", "AAAA", "MX", "TXT", "NS", "CNAME", "SOA", "PTR", "SRV", "CAA", "ANY"];
+const TOOLS = { tool: params.get("tool") || "ping", runs: [], avail: null, authKey: null };
+
+function toolOpt(o, d) {
+  const fam = `<label class="opt">IP version <select name="family"><option value="">Any</option><option value="4">IPv4</option><option value="6">IPv6</option></select></label>`;
+  return {
+    count: `<label class="opt">${d.id === "mtr" ? "Rounds" : "Count"} <input name="count" type="number" min="${d.id === "mtr" ? 3 : 1}" max="${d.id === "mtr" ? 30 : 50}" value="${d.id === "mtr" ? 10 : 4}"></label>`,
+    family: fam,
+    nfamily: `<label class="opt">Show <select name="family"><option value="4">IPv4 (ARP)</option><option value="6">IPv6 (neighbours)</option><option value="all">Both</option></select></label>`,
+    names: `<label class="opt check"><input name="names" type="checkbox" checked> Show hop names</label>`,
+    type: `<label class="opt">Record <select name="type">${DNS_TYPES.map((t) => `<option>${t}</option>`).join("")}</select></label>`,
+    server: `<label class="opt">DNS server <input name="server" list="lp-dns" placeholder="the box's usual one" autocomplete="off" spellcheck="false"></label>`,
+    short: `<label class="opt check"><input name="short" type="checkbox"> Short answer</label>`,
+    trace: `<label class="opt check"><input name="trace" type="checkbox"> Follow from the root servers</label>`,
+    ports: `<label class="opt">Ports <input name="ports" value="common" placeholder="common, or 22, 80, 8000-8010" spellcheck="false"></label>`,
+    versions: `<label class="opt check"><input name="versions" type="checkbox"> Identify the software (slower)</label>`,
+    follow: `<label class="opt check"><input name="follow" type="checkbox" checked> Follow redirects</label>`,
+    insecure: `<label class="opt check"><input name="insecure" type="checkbox"> Accept bad certificates</label>`,
+  }[o] || "";
+}
+
+function toolsLists(x) {
+  const devs = mergedDevices(x).filter((d) => d.ip);
+  const gw = x.netcheck?.gateway || BOX?.gateway;
+  const host = [...(gw ? [[gw, "Router (gateway)"]] : []),
+    ...devs.sort((a, b) => ipNum(a.ip) - ipNum(b.ip)).map((d) => [d.ip, d.name || d.hint || d.vendor || ""]),
+    ["1.1.1.1", "Cloudflare DNS"], ["8.8.8.8", "Google DNS"], ["example.com", ""]];
+  const macs = devs.filter((d) => d.mac).map((d) => [d.mac.toLowerCase(), `${d.name || d.vendor || ""} ${d.ip}`.trim()]);
+  const dns = [...(gw ? [[gw, "Router"]] : []), ["1.1.1.1", "Cloudflare"], ["8.8.8.8", "Google"], ["9.9.9.9", "Quad9"]];
+  const opt = (rows) => rows.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+  return `<datalist id="lp-hosts">${opt(host)}</datalist><datalist id="lp-macs">${opt(macs)}</datalist><datalist id="lp-dns">${opt(dns)}</datalist>`;
+}
+
+function toolsAuth() {
+  // "" = can run; otherwise why not: demo (no box behind this page), loading, or signin
+  if (!SESSION) return settings.source !== "local" || TOOLS.noBox ? "demo" : "loading";
+  return SESSION.signed_in ? "" : "signin";
+}
+
+function toolsKioskReturn() {
+  if (!FROM_KIOSK_VIEW || toolsKioskReturn.on) return;
+  toolsKioskReturn.on = true;
+  let t;
+  const arm = () => { clearTimeout(t); t = setTimeout(() => { location.href = "./?kiosk"; }, 5 * 60_000); };
+  ["pointerdown", "keydown", "scroll"].forEach((ev) => addEventListener(ev, arm, { passive: true }));
+  arm();
+}
+
+function viewTools(x) {
+  const v = $("#view");
+  if (v.dataset.tools !== "1") {
+    v.dataset.tools = "1";
+    const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>`
+                                 : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
+    v.innerHTML = `
+      <div class="view-bar">${back}</div>
+      <div id="t-auth"></div>
+      <div class="tool-pick" id="t-pick">${TOOL_DEFS.map((d) => `<button type="button" class="tool-btn${d.id === TOOLS.tool ? " on" : ""}" data-tool="${d.id}"><b>${esc(d.name)}</b><span>${esc(d.what)}</span></button>`).join("")}</div>
+      <form id="t-form" class="tool-form" autocomplete="off"></form>
+      <div id="t-lists"></div>
+      <div id="t-runs"></div>
+      ${FROM_KIOSK_VIEW ? `<p class="help">Returns to the wall screen by itself after 5 minutes without use.</p>` : ""}`;
+    $("#t-pick").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-tool]"); if (!b) return;
+      toolsSelect(b.dataset.tool);
+    });
+    $("#t-form").addEventListener("submit", (e) => { e.preventDefault(); toolsRun(); });
+    $("#t-runs").addEventListener("click", toolsRunClick);
+    toolsForm(params.get("target") || "");
+  }
+  $("#t-lists").innerHTML = toolsLists(x);
+  const a = toolsAuth();
+  if (a !== TOOLS.authKey) {
+    TOOLS.authKey = a;
+    $("#t-auth").innerHTML = a === "demo"
+      ? `<p class="warning">This is the demo. On a lanpulse box this page runs these tests from the box's own network connection (administrator sign-in needed).</p>`
+      : a === "signin" ? `<p class="warning">Sign in as administrator to run tests from the box. <button type="button" id="t-signin">Administrator sign-in</button></p>`
+      : a === "loading" ? `<p class="help">Connecting to the box…</p>` : "";
+    $("#t-signin")?.addEventListener("click", () => { AFTER_SIGNIN = () => renderView(LAST_SNAP); openSignIn("Sign in to run network tests from the box."); });
+    const go = $("#t-go"); if (go) go.disabled = !!a;
+    if (!a) toolsAvailable();
+  }
+}
+
+async function toolsAvailable() {
+  try {
+    const [r, j] = await api("api/tools");
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    TOOLS.avail = Object.fromEntries((j.tools || []).map((t) => [t.id, t.available]));
+    if (j.error) $("#t-auth").innerHTML = `<p class="warning">${esc(j.error)}</p>`;
+  } catch (err) {
+    TOOLS.avail = null;
+    $("#t-auth").innerHTML = `<p class="warning">${esc(err.message)}</p>`;
+  }
+  document.querySelectorAll("#t-pick [data-tool]").forEach((b) => {
+    const no = TOOLS.avail && TOOLS.avail[b.dataset.tool] === false;
+    b.classList.toggle("missing", no);
+    b.title = no ? "Not installed on this box" : "";
+  });
+  toolsForm($("#t-target")?.value || "");
+}
+
+function toolsSelect(id, target) {
+  TOOLS.tool = id;
+  document.querySelectorAll("#t-pick [data-tool]").forEach((b) => b.classList.toggle("on", b.dataset.tool === id));
+  const keep = $("#t-target")?.value || "";
+  const d = TOOL_DEFS.find((t) => t.id === id);
+  // carry the address over between tools that take one (not into a MAC field, and the other way)
+  const same = (a, b) => (a === "mac") === (b === "mac");
+  toolsForm(target ?? (same(TOOLS.lastKind, d.target) ? keep : ""));
+}
+
+function toolsForm(target) {
+  const d = TOOL_DEFS.find((t) => t.id === TOOLS.tool) || TOOL_DEFS[0];
+  TOOLS.lastKind = d.target;
+  const missing = TOOLS.avail && TOOLS.avail[d.id] === false;
+  const tg = d.target ? TOOL_TARGET[d.target] : null;
+  $("#t-form").innerHTML = `
+    <h3>${esc(d.name)} <span class="help">${esc(d.what)}</span></h3>
+    <div class="tool-row">
+      ${tg ? `<label class="opt grow">${tg[0]} <input id="t-target" name="target" value="${esc(target)}" placeholder="${esc(tg[1])}"
+        list="${d.target === "mac" ? "lp-macs" : "lp-hosts"}" spellcheck="false" autocapitalize="off" required></label>` : ""}
+      ${d.opts.map((o) => toolOpt(o, d)).join("")}
+      <button id="t-go" type="submit"${toolsAuth() || missing ? " disabled" : ""}>Run</button>
+    </div>
+    ${missing ? `<p class="help">Not installed on this box. Running <code>sudo box/setup.sh</code> again installs it.</p>` : ""}
+    ${d.id === "arpscan" ? `<p class="help">Sends one question to every address on the box's network (takes about 10 seconds).</p>` : ""}
+    ${d.id === "nmap" || d.id === "ports" ? `<p class="help">Only scan devices on your own network, or ones you look after.</p>` : ""}`;
+  if (tg && !FROM_KIOSK_VIEW) $("#t-target").focus();
+}
+
+async function toolsRun(override) {
+  const f = $("#t-form");
+  const req = override || { tool: TOOLS.tool };
+  if (!override) {
+    for (const el of f.elements) {
+      if (!el.name) continue;
+      req[el.name] = el.type === "checkbox" ? el.checked : el.value.trim();
+    }
+  }
+  const d = TOOL_DEFS.find((t) => t.id === req.tool);
+  const run = { req, title: `${d.name}${req.target ? ` ${req.target}` : ""}`, out: "", next: 0, done: false, id: null, err: null, t: new Date() };
+  TOOLS.runs.unshift(run);
+  TOOLS.runs = TOOLS.runs.slice(0, 12);
+  toolsDrawRuns();
+  try {
+    const [r, j] = await api("api/tools/run", { method: "POST", body: JSON.stringify(req) });
+    if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+    run.id = j.id;
+    toolsPoll(run);
+  } catch (err) {
+    run.err = err.message; run.done = true;
+    if (/sign in/i.test(err.message)) { SESSION && (SESSION.signed_in = false); TOOLS.authKey = ""; viewTools(LAST_SNAP.extras || {}); }
+    toolsDrawRuns();
+  }
+}
+
+async function toolsPoll(run) {
+  while (!run.done && run.id) {
+    try {
+      const [r, j] = await api("api/tools/poll", { method: "POST", body: JSON.stringify({ id: run.id, from: run.next }) });
+      if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+      run.out += j.output || ""; run.next = j.next;
+      if (j.done) { run.done = true; run.code = j.code; run.rows = j.rows; }
+    } catch (err) { run.err = err.message; run.done = true; }
+    toolsDrawRun(run);
+    if (!run.done) await new Promise((ok) => setTimeout(ok, 700));
+  }
+}
+
+function toolsDrawRuns() {
+  const el = $("#t-runs");
+  el.innerHTML = TOOLS.runs.map((r, i) => `<div class="tool-run" id="t-run-${i}"></div>`).join("");
+  TOOLS.runs.forEach(toolsDrawRun);
+}
+
+function toolsDrawRun(run) {
+  const i = TOOLS.runs.indexOf(run);
+  const el = $(`#t-run-${i}`);
+  if (!el) return;
+  const state = run.err ? `<span class="tr-state bad">${esc(run.err)}</span>`
+    : !run.done ? `<span class="tr-state busy">running…</span>`
+    : run.code === 0 ? `<span class="tr-state good">finished</span>`
+    : `<span class="tr-state warn">finished (exit code ${esc(run.code)})</span>`;
+  const head = `<div class="tr-head"><b>${esc(run.title)}</b> <span class="help">${run.t.toLocaleTimeString()}</span> ${state}
+    <span class="tr-btns">${!run.done ? `<button type="button" class="ghost small" data-stop="${i}">Stop</button>` : `<button type="button" class="ghost small" data-again="${i}">Run again</button>`}
+    <button type="button" class="ghost small" data-copyrun="${i}">Copy</button>
+    <button type="button" class="ghost small" data-close-run="${i}" aria-label="Remove">✕</button></span></div>`;
+  const body = run.rows ? neighTable(run.rows) : `<pre class="tool-out">${esc(run.out || (run.done ? "" : "…"))}</pre>`;
+  el.innerHTML = head + body;
+  const pre = $("pre", el);
+  if (pre) pre.scrollTop = pre.scrollHeight;
+}
+
+function neighTable(rows) {
+  const devs = mergedDevices(LAST_SNAP?.extras || {});
+  const byMac = new Map(devs.filter((d) => d.mac).map((d) => [d.mac.toLowerCase(), d]));
+  const byIp = new Map(devs.filter((d) => d.ip).map((d) => [d.ip, d]));
+  const st = (s) => /reach|perm/i.test(s) ? "good" : /fail|incomplete/i.test(s) ? "bad" : "";
+  return `<div class="scroll"><table class="view-table"><thead><tr><th>Address</th><th>MAC</th><th>Device</th><th>Maker</th><th>Interface</th><th>State</th><th></th></tr></thead><tbody>
+    ${rows.map((n) => {
+      const d = (n.mac && byMac.get(n.mac)) || byIp.get(n.ip) || {};
+      const name = d.named || d.name ? esc(d.name || "") : d.hint ? `<i>Probably ${esc(d.hint)}</i>` : "";
+      return `<tr class="${/fail|incomplete/i.test(n.state) ? "off" : ""}"><td class="mono">${esc(n.ip)}</td><td class="mono">${esc(n.mac || "–")}</td>
+        <td>${name}${n.router ? ` <span class="help">(router)</span>` : ""}</td><td>${esc(d.vendor || "")}</td><td>${esc(n.iface)}</td>
+        <td><span class="tr-state ${st(n.state)}">${esc(n.state.toLowerCase())}</span></td>
+        <td><button type="button" class="ghost small" data-ping="${esc(n.ip)}">Ping</button></td></tr>`;
+    }).join("")}</tbody></table></div>
+    <p class="help">${rows.length} entries. “reachable” answered just now; “stale” is known but not checked lately; “failed” / “incomplete” was asked for and didn't answer.</p>`;
+}
+
+async function toolsRunClick(e) {
+  const b = e.target.closest("button"); if (!b) return;
+  const run = TOOLS.runs[+(b.dataset.stop ?? b.dataset.again ?? b.dataset.copyrun ?? b.dataset.closeRun)];
+  if (b.dataset.ping) { toolsSelect("ping", b.dataset.ping); toolsRun({ tool: "ping", target: b.dataset.ping, count: 4 }); return; }
+  if (!run) return;
+  if (b.dataset.stop != null) await api("api/tools/stop", { method: "POST", body: JSON.stringify({ id: run.id }) });
+  else if (b.dataset.again != null) toolsRun(run.req);
+  else if (b.dataset.closeRun != null) { TOOLS.runs.splice(TOOLS.runs.indexOf(run), 1); toolsDrawRuns(); }
+  else if (b.dataset.copyrun != null) {
+    try { await navigator.clipboard.writeText(`${run.title}\n${run.out}`); b.textContent = "Copied"; }
+    catch { b.textContent = "Couldn't copy"; }
+    setTimeout(() => (b.textContent = "Copy"), 2000);
+  }
 }
 
 // ---------------------------------------------------------------- History page (?view=history)

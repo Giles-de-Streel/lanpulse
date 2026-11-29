@@ -1059,6 +1059,33 @@ def detect_router(gw):
     return kind
 
 
+# Hands-on network tools (ping, traceroute, DNS, ARP table…) run on the box itself by
+# collector/tools.py (lanpulse-tools.service). It listens only on a Unix socket shared with this
+# container; this API checks the administrator sign-in and passes the request through.
+TOOLS_SOCK = os.environ.get("LANPULSE_TOOLS_SOCK", "/tools/tools.sock")
+
+
+def tools_call(req):
+    import socket as _s
+    c = _s.socket(_s.AF_UNIX, _s.SOCK_STREAM)
+    c.settimeout(10)
+    try:
+        c.connect(TOOLS_SOCK)
+        c.sendall((json.dumps(req) + "\n").encode())
+        buf = b""
+        while not buf.endswith(b"\n"):
+            chunk = c.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+        return json.loads(buf or b"{}")
+    except (OSError, ValueError):
+        return {"error": "The tools service isn't running on the box. Run box/setup.sh on the box to install it.",
+                "missing": True}
+    finally:
+        c.close()
+
+
 class SettingsAPI(BaseHTTPRequestHandler):
     server_version = "lanpulse"
 
@@ -1147,6 +1174,10 @@ class SettingsAPI(BaseHTTPRequestHandler):
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
             return self._send(200, self._network())
+        if path == "/api/tools":
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
+            return self._send(200, tools_call({"op": "list"}))
         if path == "/api/settings":
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
@@ -1248,6 +1279,11 @@ class SettingsAPI(BaseHTTPRequestHandler):
                                         "error": "Still working on it. Check again in a minute."})
             WAKE.set()
             return self._send(200, {**res, **({} if kind == "wifi_scan" else {"state": self._network()})})
+        if path in ("/api/tools/run", "/api/tools/poll", "/api/tools/stop"):   # signed in
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
+            res = tools_call({**req, "op": path.rsplit("/", 1)[1]})
+            return self._send(200 if "error" not in res else (503 if res.get("missing") else 400), res)
         if path != "/api/router":
             return self._send(404, {"error": "not found"})
         if not self._signed_in():

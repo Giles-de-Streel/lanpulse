@@ -73,6 +73,7 @@ Keep your site CSVs somewhere private (your own repo or the box). They describe 
 - installs OS updates nightly (kiosk setup) and reboots at 04:15 only when an update needs it
 - pins every container image to a tested version and caps container and system logs
 - runs a heartbeat every 5 minutes when `LANPULSE_HEARTBEAT_URL` is set (see below)
+- runs `lanpulse-tools.service` for the dashboard's **Network tools** page (`?view=tools`, linked from the admin view). It offers ping, traceroute, MTR, nslookup, dig, the ARP/neighbour table, ARP scan, port check, nmap, web check, the box's addresses and routes, and Wake-on-LAN. The tests run from the box's own connection and need the administrator sign-in. The service listens only on a Unix socket shared with the collector, builds fixed command lines (no shell), checks every target, and is sandboxed by systemd
 
 It is safe to re-run, for example after a `git pull`.
 

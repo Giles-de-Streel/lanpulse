@@ -36,14 +36,14 @@ compose_ok || { echo "!! docker compose is missing; install it and re-run"; exit
 PY=$(command -v python3)
 
 echo "== stack -> $APP"
-mkdir -p "$APP"/scripts "$APP"/data "$APP"/web "$APP"/collector "$APP"/config/requests "$APP"/config/networks
-chmod 700 "$APP"/config "$APP"/config/requests "$APP"/config/networks
+mkdir -p "$APP"/scripts "$APP"/data "$APP"/web "$APP"/collector "$APP"/config/requests "$APP"/config/networks "$APP"/tools-run
+chmod 700 "$APP"/config "$APP"/config/requests "$APP"/config/networks "$APP"/tools-run
 install -m 644 "$BOX/docker-compose.yml" "$BOX/Caddyfile" "$APP/"
 install -m 755 "$BOX"/scripts/*.sh "$APP/scripts/"
 rm -rf "$APP"/web/* && cp -r "$REPO"/web/. "$APP/web/"
 install -m 644 "$REPO"/collector/collector.py "$REPO"/collector/netcheck.py "$REPO"/collector/history.py \
   "$REPO"/collector/netswitch.py "$REPO"/collector/identify.py "$REPO"/collector/alerts.py "$REPO"/collector/boxhealth.py \
-  "$REPO"/collector/dhcpsniff.py "$REPO"/collector/discover.py "$APP/collector/"
+  "$REPO"/collector/dhcpsniff.py "$REPO"/collector/discover.py "$REPO"/collector/tools.py "$APP/collector/"
 [ -f "$APP/lanpulse.env" ] || install -m 600 "$BOX/lanpulse.env.example" "$APP/lanpulse.env"
 # notes on the same line as a value ("KEY=1   # note") are read as part of the value by docker and
 # older readers: move each note onto its own line above (installs made from the old example file)
@@ -138,8 +138,43 @@ Nice=10
 [Install]
 WantedBy=multi-user.target
 EOF
+echo "== network tools for the dashboard's Tools page (ping, traceroute, DNS, ARP table...)"
+# Runs the tests from the box's own connection. Listens only on a Unix socket that the collector
+# container shares (it checks the administrator sign-in). Sandboxed: may read the system, writes only
+# its socket folder, and keeps just the raw-network rights that ping, traceroute and arp-scan need.
+cat > /etc/systemd/system/lanpulse-tools.service <<EOF
+[Unit]
+Description=lanpulse: network tools for the dashboard (ping, traceroute, DNS lookups, ARP table)
+After=network-online.target
+
+[Service]
+Environment=APP=$APP
+ExecStart=$PY $APP/collector/tools.py
+Restart=always
+RestartSec=5
+Nice=5
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
+ProtectSystem=strict
+ReadWritePaths=$APP/tools-run
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target
+EOF
 systemctl daemon-reload
 systemctl enable lanpulse-dhcpsniff.service >/dev/null 2>&1
+systemctl enable lanpulse-tools.service >/dev/null 2>&1
+systemctl restart lanpulse-tools.service          # picks up a new tools.py
 systemctl restart lanpulse-dhcpsniff.service      # picks up a new dhcpsniff.py
 systemctl enable --now lanpulse-netcheck.timer lanpulse-requests.path >/dev/null 2>&1
 systemctl start --no-block lanpulse-netcheck.service

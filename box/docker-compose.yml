@@ -71,6 +71,7 @@ services:
       - ./data:/data:z
       - ./uptime-kuma:/kuma:ro,z      # read-only: maps monitors to IPs for router link info
       - ./config:/config:z            # settings saved from the dashboard (router login); never served
+      - ./tools-run:/tools:z          # socket of the network tools service on the box (Tools page)
     depends_on: [uptime-kuma]
 
   # lanpulse dashboard: the web app plus live data (http://<host>:8080)
