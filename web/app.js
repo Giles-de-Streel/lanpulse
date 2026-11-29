@@ -869,7 +869,13 @@ async function loadBoxSettings() {
     SESSION = s;
   } catch { SESSION = null; }               // GitHub Pages or another host: no admin features
   // wall screen: only a quiet sign-in link
-  $("#admin-link").hidden = !(KIOSK && SESSION);
+  const al = $("#admin-link");
+  al.hidden = !(KIOSK && SESSION);
+  if (SESSION) {
+    al.classList.toggle("on", !!SESSION.signed_in);
+    al.textContent = SESSION.signed_in ? "Admin ✓" : "Admin";
+    al.title = SESSION.signed_in ? "Signed in as administrator: open the admin view" : "Administrator sign-in";
+  }
   if (KIOSK || !SESSION) { $("#setup").hidden = true; $("#admin-bar").hidden = true; return; }
   renderAdminBar();
   if (SESSION.signed_in) {
@@ -907,10 +913,10 @@ async function loadBoxSettings() {
 function renderAdminBar() {
   const bar = $("#admin-bar");
   const back = FROM_KIOSK ? `<a class="button ghost" href="./?kiosk">Back to wall screen</a>` : "";
-  const toAdmin = SESSION.signed_in && !params.has("admin") ? `<a class="button ghost" href="./?admin">Admin view</a>` : "";
+  // one "Admin" button everywhere: outlined when signed out (opens sign-in), solid teal with a tick when signed in (opens the admin view)
   bar.innerHTML = SESSION.signed_in
-    ? `<span class="who">Administrator</span> ${toAdmin} <button id="signout" class="ghost">Sign out</button> ${back}`
-    : `<button id="signin" class="ghost" title="Administrator sign-in">Admin</button> ${back}`;
+    ? `<a class="button admin-btn on" href="./?admin" title="Signed in as administrator: open the admin view">Admin ✓</a> <button id="signout" class="ghost">Sign out</button> ${back}`
+    : `<button id="signin" class="ghost admin-btn" title="Administrator sign-in">Admin</button> ${back}`;
   bar.hidden = false;
   $("#signout")?.addEventListener("click", async () => {
     await api("api/logout", { method: "POST", body: "{}" });
@@ -1841,7 +1847,7 @@ function viewTools(x) {
     TOOLS.authKey = a;
     $("#t-auth").innerHTML = a === "demo"
       ? `<p class="warning">This is the demo: each test plays back a sample result for the made-up Example Site. On a lanpulse box these tests really run, from the box's own network connection.</p>`
-      : a === "signin" ? `<p class="warning">Sign in as administrator to run tests from the box. <button type="button" id="t-signin">Administrator sign-in</button></p>`
+      : a === "signin" ? `<p class="warning">Sign in as administrator to run tests from the box. <button type="button" id="t-signin">Admin</button></p>`
       : a === "loading" ? `<p class="help">Connecting to the box…</p>` : "";
     $("#t-signin")?.addEventListener("click", () => { AFTER_SIGNIN = () => renderView(LAST_SNAP); openSignIn("Sign in to run network tests from the box."); });
     const go = $("#t-go"); if (go) go.disabled = a === "loading";
@@ -2191,7 +2197,7 @@ function viewAlerts(x) {
   if (a === "demo") { AL.demo = true; AL.data = AL.data || alertsDemoData(x); alertsDraw(); return; }
   if (a === "loading") { $("#al-body").innerHTML = `<p class="help">Connecting to the box…</p>`; return; }
   if (a === "signin") {
-    $("#al-body").innerHTML = `<p class="warning">Sign in as administrator to choose what sends alerts. <button type="button" id="al-signin">Administrator sign-in</button></p>`;
+    $("#al-body").innerHTML = `<p class="warning">Sign in as administrator to choose what sends alerts. <button type="button" id="al-signin">Admin</button></p>`;
     $("#al-signin").onclick = () => { AFTER_SIGNIN = () => renderView(LAST_SNAP); openSignIn("Sign in to choose what sends alerts."); };
     return;
   }

@@ -26,7 +26,7 @@ For trustworthy results, plug the box into the main router with a cable. A Wi-Fi
 
 ## router adapters (optional, need a router login)
 
-**Easiest:** open the dashboard on the local network, sign in as administrator (the wall screen has an "Administrator sign-in" link at the bottom; the first visit creates the password) and use **Connect your router** (choose the type, enter the password, Test, Save). It is saved in `/opt/monitor/config/settings.json` (root-only, never served or shown again) and takes priority over `lanpulse.env`. The form only works from private addresses and is hidden on the wall-screen (kiosk) view and on GitHub Pages.
+**Easiest:** open the dashboard on the local network, sign in as administrator (the **Admin** button at the top of every page, or the small Admin link on the wall screen, which turn solid teal with a tick once you are signed in; the first visit creates the password) and use **Connect your router** (choose the type, enter the password, Test, Save). It is saved in `/opt/monitor/config/settings.json` (root-only, never served or shown again) and takes priority over `lanpulse.env`. The form only works from private addresses and is hidden on the wall-screen (kiosk) view and on GitHub Pages.
 
 Alternatively set `ROUTER_TYPE`, `ROUTER_URL`, `ROUTER_USER` and `ROUTER_PASS` in `lanpulse.env` (root-only file). The adapter adds:
 
