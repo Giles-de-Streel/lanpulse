@@ -37,6 +37,10 @@ CONFIG=$(echo "$CONFIG" | tr -d '\n' | sed "s/'/''/g")
 
 docker compose stop uptime-kuma >/dev/null
 cp "$DB" "$DB.bak-$(date +%Y%m%d-%H%M%S)"
+# monitors whose alerts were switched off on the dashboard's Alerts page keep them off
+MUTED=$(python3 -c "import json,sys
+try: print(','.join(str(int(m)) for m in json.load(open(sys.argv[1])).get('muted_monitors', [])) or '-1')
+except Exception: print('-1')" "$APP/config/alerts.json" 2>/dev/null || echo -1)
 sqlite3 -bail "$DB" <<EOF
 PRAGMA foreign_keys=ON;
 BEGIN;
@@ -47,6 +51,7 @@ INSERT INTO notification (name, active, user_id, is_default, config)
 INSERT INTO monitor_notification (monitor_id, notification_id)
   SELECT m.id, n.id FROM monitor m, notification n
   WHERE n.name='Phone (ntfy)' AND m.type<>'group'
+    AND m.id NOT IN ($MUTED)
     AND NOT EXISTS (SELECT 1 FROM monitor_notification x WHERE x.monitor_id=m.id AND x.notification_id=n.id);
 COMMIT;
 EOF

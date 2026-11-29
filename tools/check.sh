@@ -57,7 +57,7 @@ else
     sleep 0.5
   done
   prof=$(mktemp -d)
-  for q in "" "&kiosk" "&theme=dark" "&view=devices" "&view=wifi" "&view=history" "&view=tools" "&kiosk&theme=dark"; do
+  for q in "" "&kiosk" "&theme=dark" "&view=devices" "&view=wifi" "&view=history" "&view=tools" "&view=alerts" "&kiosk&theme=dark"; do
     url="http://127.0.0.1:$port/?source=demo$q"
     out=$("$CHROME" --headless=new --disable-gpu --no-first-run --user-data-dir="$prof" \
           --enable-logging=stderr --v=0 --virtual-time-budget=8000 --dump-dom "$url" 2>"$prof/err.txt")

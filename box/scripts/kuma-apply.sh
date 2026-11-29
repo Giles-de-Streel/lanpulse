@@ -74,11 +74,16 @@ if [ $PRUNE = 1 ] && [ -n "$NAMES" ]; then
   echo "DELETE FROM monitor WHERE type<>'group' AND name NOT IN (${NAMES#,}) AND id NOT IN $OTHER;" >> "$SQL"
   echo "DELETE FROM monitor WHERE type='group' AND id NOT IN (SELECT parent FROM monitor WHERE parent IS NOT NULL);" >> "$SQL"
 fi
+# monitors whose alerts were switched off on the dashboard's Alerts page keep them off
+MUTED=$(python3 -c "import json,sys
+try: print(','.join(str(int(m)) for m in json.load(open(sys.argv[1])).get('muted_monitors', [])) or '-1')
+except Exception: print('-1')" "$APP/config/alerts.json" 2>/dev/null || echo -1)
 # Attach every default notification (e.g. ntfy from kuma-ntfy.sh) to monitors that lack it
-cat >> "$SQL" <<'EOF'
+cat >> "$SQL" <<EOF
 INSERT INTO monitor_notification (monitor_id, notification_id)
   SELECT m.id, n.id FROM monitor m, notification n
   WHERE n.is_default=1 AND n.active=1 AND m.type<>'group'
+    AND m.id NOT IN ($MUTED)
     AND NOT EXISTS (SELECT 1 FROM monitor_notification x WHERE x.monitor_id=m.id AND x.notification_id=n.id);
 EOF
 # new monitors belong to the current network

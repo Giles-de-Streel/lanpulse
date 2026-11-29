@@ -14,11 +14,19 @@ which is never served.
 import json, os, time, urllib.parse, urllib.request
 
 STATE = os.path.join(os.environ.get("LANPULSE_CONFIG_DIR", "/config"), "alert-state.json")
-SKIP = {"net-airspace", "net-utilization", "net-devices"}     # informational, or handled below
+SKIP = {"net-airspace", "net-utilization", "net-devices", "net-weak-wifi"}   # informational, or handled below
 WARN_TOO = {"net-dhcp", "box-disk"}                             # amber here is worth a push
 KINDS = ("netcheck", "box")                                     # Kuma's own monitors alert through Kuma
 RETRY = 120                                                     # while sending fails (no internet), retry every 2 min
 SILENCE = os.environ.get("LANPULSE_ALERTS", "1") in ("0", "false", "no")
+SWITCHES = os.path.join(os.environ.get("LANPULSE_CONFIG_DIR", "/config"), "alerts.json")   # the Alerts page
+
+
+def _switches():
+    try:
+        return json.load(open(SWITCHES))
+    except (OSError, ValueError):
+        return {}
 
 
 def _load():
@@ -59,8 +67,10 @@ def check(snap, targets, site=""):
         return
     targets = [t for t in targets if t.get("active") and not t.get("login")]
     prev = _load()
+    sw = _switches()
+    off = set(sw.get("checks_off", []))               # switched off on the Alerts page
     items = [i for g in snap.get("groups", []) for i in g.get("items", []) if i.get("kind") in KINDS]
-    bad = {i["id"]: i for i in items if i["id"] not in SKIP and
+    bad = {i["id"]: i for i in items if i["id"] not in SKIP and i["id"] not in off and
            (i.get("status") == "down" or (i.get("status") == "warn" and i["id"] in WARN_TOO))}
     devs = (snap.get("extras") or {}).get("devices") or []
     new = {d["mac"].upper(): d for d in devs if d.get("new") and d.get("mac") and not d.get("this_box")}
@@ -78,6 +88,9 @@ def check(snap, targets, site=""):
                                     "warning", "high")
         for k in list(state["bad"]):           # recoveries
             rec = state["bad"][k]
+            if k in off:                       # switched off while it was a problem: forget it quietly
+                del state["bad"][k]
+                continue
             cur = next((i for i in items if i["id"] == k), None)
             if k in bad or not cur or cur.get("status") not in ("up", "warn"):
                 continue
@@ -96,7 +109,9 @@ def check(snap, targets, site=""):
             else:
                 rec["try"] = now
         fresh = [d for m, d in new.items() if m not in state["seen_new"]]
-        if fresh:
+        if fresh and sw.get("new_devices", True) is False:    # switched off: just remember them
+            state["seen_new"] += [d["mac"].upper() for d in fresh]
+        elif fresh:
             body = "\n".join(_label(d) for d in fresh[:10]) + (f"\n…and {len(fresh) - 10} more" if len(fresh) > 10 else "")
             if _send(targets, f"New device{'s' if len(fresh) > 1 else ''} on the network{where}", body, "new"):
                 state["seen_new"] += [d["mac"].upper() for d in fresh]

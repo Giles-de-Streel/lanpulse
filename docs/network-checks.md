@@ -96,6 +96,29 @@ heartbeats every 10 minutes (`HISTORY_EVERY`, seconds) from a temporary copy of 
 and keeps its own change log in `data/history-changes.json` (90 days). Everything goes into the
 snapshot as `extras.history`. Kuma's daily buckets start at midnight UTC.
 
+## Alerts page (admin view)
+
+**Choose what sends alerts** in the admin view opens `?view=alerts` (administrator sign-in needed).
+It lists everything that can send a phone alert, each with an on/off switch that takes effect at once:
+
+- **Watched devices and checks**: every Uptime Kuma monitor on this network's list, plus the box's own
+  services, grouped as on the dashboard. Off = Kuma still checks it and the dashboard still shows it,
+  but no notification is attached, so no phone alert. On = Kuma's default notifications are attached.
+- **Network health and new devices**: lanpulse's own alerts: each network health check, the box's
+  disk and power, and **New devices joining the network** (one message listing first-time devices).
+- **Other devices on this network**: devices the device finder has seen that aren't watched yet.
+  Switching one on adds it to this network's watch list (ping every minute) with alerts on. Kuma
+  restarts for a few seconds to add it.
+
+Each section has **All on** and **All off** buttons (they act on what the search box shows).
+
+How it is stored: `config/alerts.json` keeps `muted_monitors` (Kuma monitor ids, written by
+`netswitch.py` on the host), and `checks_off` and `new_devices` (written by the collector, read by
+`alerts.py`). Switching a Kuma monitor edits its `monitor_notification` rows while Kuma keeps running:
+Kuma looks notifications up when it sends one. Rebuilding a device list, `kuma-apply.sh` and
+`kuma-ntfy.sh` all leave muted monitors without notifications. `LANPULSE_ALERTS=0` in lanpulse.env
+still turns off all of lanpulse's own alerts at once.
+
 ## Phone alerts (admin view)
 
 The admin view has a **Phone alerts** card with links to the free ntfy app (Google Play, F-Droid,

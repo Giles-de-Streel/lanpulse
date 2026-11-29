@@ -73,6 +73,7 @@ Keep your site CSVs somewhere private (your own repo or the box). They describe 
 - installs OS updates nightly (kiosk setup) and reboots at 04:15 only when an update needs it
 - pins every container image to a tested version and caps container and system logs
 - runs a heartbeat every 5 minutes when `LANPULSE_HEARTBEAT_URL` is set (see below)
+- gives the admin view an **Alerts** page (`?view=alerts`) with an on/off switch for every watched device, each network health check and new-device alerts, and a way to start watching other devices (see [docs/network-checks.md](docs/network-checks.md#alerts-page-admin-view))
 - runs `lanpulse-tools.service` for the dashboard's **Network tools** page (`?view=tools`, the Tools button on the main page). It offers ping, traceroute, MTR, nslookup, dig, the ARP/neighbour table, ARP scan, port check, nmap, TLS ciphers (nmap ssl-enum-ciphers), whois, web check, the box's addresses and routes, and Wake-on-LAN. The tests run from the box's own connection. Anyone on the local network can use it, with no sign-in needed (`/api` is refused from outside private addresses). See [docs/network-tools.md](docs/network-tools.md). The service listens only on a Unix socket shared with the collector, builds fixed command lines (no shell), checks every target, and is sandboxed by systemd
 
 It is safe to re-run, for example after a `git pull`.
@@ -95,7 +96,7 @@ The dashboard is static files: `web/` runs from the box, from GitHub Pages, or f
 
 - **On the box:** `http://<box>:8080` reads the live local snapshot.
 - **GitHub Pages / elsewhere:** open settings (⚙), choose *Snapshot URL*, and paste an HTTPS URL that a publisher writes to.
-- **URL parameters:** `?source=url&url=https://…/snapshot.json`. Add `&kiosk` for a wall screen (bigger text, no settings button). `?theme=dark`, `?size=l` and `?contrast=high` set the display options, and `?view=devices|wifi|history|tools` opens a detail page (see [docs/network-checks.md](docs/network-checks.md)).
+- **URL parameters:** `?source=url&url=https://…/snapshot.json`. Add `&kiosk` for a wall screen (bigger text, no settings button). `?theme=dark`, `?size=l` and `?contrast=high` set the display options, and `?view=devices|wifi|history|tools|alerts` opens a detail page (see [docs/network-checks.md](docs/network-checks.md)).
 - **Install as an app:** it's a PWA, so use "Install" or "Add to Home Screen".
 
 ## Repo layout

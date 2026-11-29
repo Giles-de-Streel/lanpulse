@@ -47,6 +47,7 @@ REQ = os.path.join(CONF, "requests")
 DATA = os.path.join(APP, "data")
 PUBLIC = os.path.join(DATA, "network.json")
 KUMA_DB = os.path.join(APP, "uptime-kuma", "kuma.db")
+ALERTS = os.path.join(APP, "config", "alerts.json")     # alert switches from the dashboard's Alerts page
 NETALERTX_CONF = os.path.join(APP, "netalertx", "config", "app.conf")
 TAG = "lanpulse-network"
 SKIP_IFACES = ("lo", "docker", "br-", "veth", "virbr", "tun", "tap", "wg", "tailscale", "zt")
@@ -619,11 +620,9 @@ class Kuma:
                          "AND c.active=1) WHERE type='group'")
 
     def attach_notifications(self):
-        # phone alerts etc.: every default notification goes on every monitor (as kuma-apply.sh does)
-        self.con.execute("INSERT INTO monitor_notification (monitor_id, notification_id) "
-                         "SELECT m.id, n.id FROM monitor m, notification n WHERE n.is_default=1 AND n.active=1 "
-                         "AND m.type<>'group' AND NOT EXISTS (SELECT 1 FROM monitor_notification x "
-                         "WHERE x.monitor_id=m.id AND x.notification_id=n.id)")
+        # phone alerts etc.: every default notification goes on every monitor (as kuma-apply.sh does),
+        # except the ones switched off on the dashboard's Alerts page
+        apply_alert_mutes(self.con)
 
     def status_page(self, title):
         """Build (or rebuild) the status page the dashboard reads, with this network's name as its title.
@@ -1103,6 +1102,81 @@ def nm_split(line):
     return [p.replace("\\:", ":").replace("\\\\", "\\") for p in re.split(r"(?<!\\):", line)]
 
 
+# ------------------------------------------------------------------ alert switches (Alerts page)
+# Uptime Kuma sends a phone alert for every monitor that has a notification attached. The Alerts page
+# switches that per monitor: off = no notifications on that monitor (it is still checked and shown on
+# the dashboard), on = Kuma's default notifications attached. The "off" list is kept in
+# config/alerts.json (muted_monitors), so rebuilding a device list or re-running kuma-apply.sh /
+# kuma-ntfy.sh never turns an alert back on by itself.
+
+def muted_monitors():
+    a = read_json(ALERTS, {})
+    return {int(m) for m in a.get("muted_monitors", []) if str(m).isdigit()}
+
+
+def apply_alert_mutes(con):
+    """Make every monitor's notifications match the switches: muted ones have none, the rest have
+    every default notification. Safe while Kuma runs: it looks notifications up when it sends one."""
+    muted = sorted(muted_monitors())
+    marks = ",".join("?" * len(muted)) or "-1"     # NOT IN (NULL) would match nothing
+    con.execute(f"DELETE FROM monitor_notification WHERE monitor_id IN ({marks})", muted)
+    con.execute("INSERT INTO monitor_notification (monitor_id, notification_id) "
+                "SELECT m.id, n.id FROM monitor m, notification n WHERE n.is_default=1 AND n.active=1 "
+                f"AND m.type<>'group' AND m.id NOT IN ({marks}) AND NOT EXISTS (SELECT 1 FROM monitor_notification x "
+                "WHERE x.monitor_id=m.id AND x.notification_id=n.id)", muted)
+
+
+def handle_alerts(req, nets):
+    """{"monitors": {"<id>": true|false}, "watch": [{"name", "ip"}]}: switch Kuma alerts per monitor,
+    and start watching (with alerts) devices that aren't watched yet."""
+    want = req.get("monitors") or {}
+    watch = req.get("watch") or []
+    if not isinstance(want, dict) or not isinstance(watch, list) or len(watch) > 50:
+        return {"ok": False, "error": "bad request"}
+    if not os.path.exists(KUMA_DB):
+        return {"ok": False, "error": "Uptime Kuma isn't set up yet"}
+    a = read_json(ALERTS, {})
+    muted = {int(m) for m in a.get("muted_monitors", []) if str(m).isdigit()}
+    for mid, on in want.items():
+        if not str(mid).isdigit():
+            return {"ok": False, "error": "bad monitor id"}
+        (muted.discard if on else muted.add)(int(mid))
+    a["muted_monitors"] = sorted(muted)
+    write_json(ALERTS, a)
+    added = 0
+    if watch:
+        nid = nets.get("current")
+        if not nid:
+            return {"ok": False, "error": "The box hasn't worked out which network it is on yet. Try again in a minute."}
+        rows, err = validate_rows([{"group": "Devices", "name": str(w.get("name") or "").strip() or f"Device {w.get('ip')}",
+                                    "type": "ping", "target": str(w.get("ip") or "").strip(),
+                                    "description": str(w.get("description") or "")} for w in watch if isinstance(w, dict)])
+        if err:
+            return {"ok": False, "error": err}
+        with Kuma() as k:                          # adding monitors needs Kuma stopped and started
+            k.claim_untagged(nid)
+            taken = {n for (n,) in k.q("SELECT name FROM monitor")}
+            for r in rows:                         # don't overwrite a monitor that already has this name
+                base, n = r["name"], 2
+                while r["name"] in taken:
+                    r["name"] = f"{base} ({n})"; n += 1
+                taken.add(r["name"])
+            k.set_rows(nid, rows, active=True, prune=False)
+            nets["networks"][nid]["monitors"] = k.count(nid)
+            k.status_page(nets["networks"][nid]["name"])
+        added = len(rows)
+        save(nets)
+        publish(nets, True)
+    else:
+        con = sqlite3.connect(KUMA_DB, timeout=30)   # Kuma keeps running: a quick write it can live with
+        try:
+            apply_alert_mutes(con)
+            con.commit()
+        finally:
+            con.close()
+    return {"ok": True, "muted": len(muted), "added": added}
+
+
 def handle(req):
     kind = req.get("type")
     nets = load()
@@ -1117,6 +1191,8 @@ def handle(req):
             run([os.path.join(APP, "scripts", "kuma-statuspage.sh"), n["name"]], timeout=120, env={**os.environ, "APP": APP})
         publish(nets, True)
         return {"ok": True, "name": n["name"]}
+    if kind == "alerts":
+        return handle_alerts(req, nets)
     if kind == "monitors":
         nid = req.get("network") or nets.get("current")
         if nid not in nets["networks"]:

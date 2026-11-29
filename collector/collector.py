@@ -397,6 +397,76 @@ CONFIG_DIR = os.environ.get("LANPULSE_CONFIG_DIR", "/config")
 SETTINGS = os.path.join(CONFIG_DIR, "settings.json")
 
 
+# ---------------------------------------------------------------------- Alerts page (?view=alerts)
+# One list of everything that can send a phone alert, each with an on/off switch:
+#   - Uptime Kuma monitors (watched devices, the starter checks, the box's own services): switched
+#     on the host by netswitch.py (it attaches or removes Kuma's notifications; list in alerts.json)
+#   - lanpulse's own alerts (network health checks, the box's disk/power, new devices): alerts.py
+#     reads the switches from alerts.json
+#   - devices on the network that aren't watched yet: switching one on starts watching it (ping)
+ALERTS_FILE = os.path.join(CONFIG_DIR, "alerts.json")
+LATEST = {"snap": None}
+
+
+def load_alert_switches():
+    try:
+        return json.load(open(ALERTS_FILE))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_alert_switches(changes):
+    a = load_alert_switches()                 # re-read: netswitch.py writes muted_monitors to the same file
+    a.update(changes)
+    tmp = ALERTS_FILE + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(a, f, indent=1)
+    os.replace(tmp, ALERTS_FILE)
+
+
+def alerts_overview():
+    from history import kuma_query, ntfy_targets
+    import alerts as _al
+    sw = load_alert_switches()
+    muted = {int(m) for m in sw.get("muted_monitors", []) if str(m).isdigit()}
+    checks_off = set(sw.get("checks_off", []))
+    net = current_network() or {}
+    nid = net.get("id")
+    rows = kuma_query(
+        "SELECT m.id, m.name, coalesce(g.name, 'Other'), m.type, CASE m.type WHEN 'ping' THEN m.hostname "
+        "WHEN 'http' THEN m.url WHEN 'port' THEN m.hostname || ':' || m.port "
+        "WHEN 'dns' THEN m.hostname || '@' || m.dns_resolve_server ELSE coalesce(m.hostname, m.url) END, m.active, "
+        "(SELECT mt.value FROM monitor_tag mt JOIN tag t ON t.id = mt.tag_id AND t.name = 'lanpulse-network' "
+        " WHERE mt.monitor_id = m.id), "
+        "(SELECT count(*) FROM monitor_notification mn WHERE mn.monitor_id = m.id) "
+        "FROM monitor m LEFT JOIN monitor g ON g.id = m.parent WHERE m.type <> 'group' "
+        "ORDER BY coalesce(g.weight, 99999), m.weight, m.id")
+    monitors, watched_ips = [], set()
+    for mid, name, grp, typ, tgt, active, owner, nnot in rows:
+        if owner not in (nid, "box", None):  # other networks' lists are paused; not this page's business
+            continue
+        if typ == "ping" and tgt:
+            watched_ips.add(tgt)
+        monitors.append({"id": mid, "name": name, "group": grp, "type": typ, "target": tgt or "",
+                         "on": mid not in muted, "attached": nnot > 0, "box": owner == "box"})
+    snap = LATEST["snap"] or {}
+    checks = [{"id": i["id"], "name": i["name"], "group": g.get("name"), "status": i.get("status"),
+               "message": i.get("message") or "", "on": i["id"] not in checks_off}
+              for g in snap.get("groups", []) for i in g.get("items", [])
+              if i.get("kind") in _al.KINDS and i["id"] not in _al.SKIP]
+    devs = [{"ip": d.get("ip"), "mac": d.get("mac"), "name": d.get("name"), "named": bool(d.get("named")),
+             "hint": d.get("hint"), "vendor": d.get("vendor"), "online": bool(d.get("online")), "new": bool(d.get("new"))}
+            for d in ((snap.get("extras") or {}).get("devices") or [])
+            if d.get("ip") and d.get("ip") not in watched_ips and not d.get("this_box")]
+    try:
+        targets = [t for t in ntfy_targets() if t.get("active")]
+    except Exception:
+        targets = []
+    return {"monitors": monitors, "checks": checks, "devices": devs, "new_devices": sw.get("new_devices", True),
+            "phone": len(targets), "silenced": _al.SILENCE, "network": net.get("name")}
+
+
 def load_settings():
     try:
         return json.load(open(SETTINGS))
@@ -1177,6 +1247,10 @@ class SettingsAPI(BaseHTTPRequestHandler):
             return self._send(200, self._network())
         if path == "/api/tools":                     # open to the local network, like the dashboard
             return self._send(200, tools_call({"op": "list"}))
+        if path == "/api/alerts":
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
+            return self._send(200, alerts_overview())
         if path == "/api/settings":
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
@@ -1278,6 +1352,31 @@ class SettingsAPI(BaseHTTPRequestHandler):
                                         "error": "Still working on it. Check again in a minute."})
             WAKE.set()
             return self._send(200, {**res, **({} if kind == "wifi_scan" else {"state": self._network()})})
+        if path == "/api/alerts":                            # alert switches (signed in)
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
+            changes = {}
+            if isinstance(req.get("checks"), dict):
+                off = set(load_alert_switches().get("checks_off", []))
+                for k, on in req["checks"].items():
+                    (off.discard if on else off.add)(str(k)[:80])
+                changes["checks_off"] = sorted(off)
+            if isinstance(req.get("new_devices"), bool):
+                changes["new_devices"] = req["new_devices"]
+            if changes:
+                save_alert_switches(changes)
+            mon, watch = req.get("monitors"), req.get("watch")
+            if mon or watch:
+                res = host_request({"type": "alerts", "monitors": mon if isinstance(mon, dict) else {},
+                                    "watch": watch if isinstance(watch, list) else []}, wait=120 if watch else 30)
+                if res is None:
+                    return self._send(202, {"ok": None, "pending": True,
+                                            "error": "Still working on it. Check again in a minute.", **alerts_overview()})
+                if not res.get("ok"):
+                    return self._send(400, {"error": res.get("error") or "Couldn't change that", **alerts_overview()})
+                if watch:
+                    WAKE.set()                       # rebuild the snapshot so the new device shows up
+            return self._send(200, {"ok": True, **alerts_overview()})
         if path in ("/api/tools/run", "/api/tools/poll", "/api/tools/stop"):   # no sign-in needed
             res = tools_call({**req, "op": path.rsplit("/", 1)[1]})
             return self._send(200 if "error" not in res else (503 if res.get("missing") else 400), res)
@@ -1384,6 +1483,7 @@ def start_api():
 
 def run_once():
     snap = build_snapshot()
+    LATEST["snap"] = snap
     try:                                           # phone alerts for network checks and new devices
         import alerts
         from history import ntfy_targets
