@@ -178,11 +178,13 @@ resumes by itself after 10 minutes, so a forgotten pause can't leave the screen 
 ## Sleep button
 
 **☾ Sleep** on the main page turns the screen off until a key is pressed (a click or tap also wakes it).
-On the box's own screen (the wall screen, which opens `localhost`) the box switches the display off
-with `xset dpms force off` and, on waking, back to never blanking by itself. `POST /api/display` only
-accepts that from the box itself or a signed-in administrator. On any other computer the button only
-turns that browser window black; it never touches the box's screen. Moving the mouse also wakes the
-box's display (the page stays black until a key or click). Needs an X display (not Wayland).
+On the box's own screen (the wall screen, which opens `localhost`) the box also turns its built-in
+panel's backlight down to 0, and back to the level it had when a key or click wakes the page.
+`POST /api/display` only accepts that from the box itself or a signed-in administrator. On any other
+computer the button only turns that browser window black; it never touches the box's screen.
+The backlight is used rather than `xset dpms force off` because switching the display off froze the
+Intel test laptop (HD 620) now and then. Only a box without a backlight (an external monitor) uses
+DPMS, which needs an X display (not Wayland); there moving the mouse also wakes the display.
 
 ## Wall screen updates itself
 

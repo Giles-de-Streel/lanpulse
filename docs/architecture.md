@@ -83,7 +83,7 @@ signed in with the administrator password (an HttpOnly session cookie).
 | `GET`/`POST /api/alerts` | admin | the Alerts page: on/off per watched device and check, new-device alerts, watch / stop watching |
 | `POST /api/alerts/test` | admin | send a test push to each ntfy topic |
 | `GET /api/tools`, `POST /api/tools/run\|poll\|stop` | anyone on the LAN | the Tools page |
-| `POST /api/display` | the box's own screen, or admin | sleep the box's display until a key is pressed (`xset dpms`) |
+| `POST /api/display` | the box's own screen, or admin | sleep the box's display until a key is pressed (backlight to 0; `xset dpms` without one) |
 
 ## Changes the host carries out
 

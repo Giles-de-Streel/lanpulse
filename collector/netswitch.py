@@ -1209,9 +1209,49 @@ def x_display():
     return None
 
 
+BACKLIGHT_DIR = "/sys/class/backlight"
+BACKLIGHT_SAVE = os.path.join(CONF, "backlight-saved")   # brightness to come back to after Sleep
+
+
+def backlights():
+    """Backlight devices of a built-in screen (laptop panel), e.g. intel_backlight; [] on a desktop."""
+    try:
+        return [os.path.join(BACKLIGHT_DIR, d) for d in sorted(os.listdir(BACKLIGHT_DIR))]
+    except OSError:
+        return []
+
+
 def handle_display(req):
-    """{"on": false}: turn the box's screen off until a key is pressed; {"on": true}: back on, and back to
-    never blanking by itself (as the wall screen is set up)."""
+    """{"on": false}: turn the box's screen off until a key is pressed; {"on": true}: back on.
+
+    A laptop panel is darkened by setting its backlight to 0 rather than with DPMS: on the Intel
+    test box `xset dpms force off` sometimes froze the whole machine (the graphics driver never came
+    back), while the backlight is just a dimmer and leaves the graphics alone. Only a screen without
+    a backlight (an external monitor) falls back to DPMS."""
+    bl = backlights()
+    if bl:
+        try:
+            saved = json.load(open(BACKLIGHT_SAVE))
+        except (OSError, ValueError):
+            saved = {}
+        for d in bl:
+            try:
+                cur = int(open(os.path.join(d, "brightness")).read())
+                top = int(open(os.path.join(d, "max_brightness")).read())
+                if req.get("on"):
+                    level = saved.get(d) or cur or max(1, top // 2)
+                else:
+                    if cur:
+                        saved[d] = cur       # pressing Sleep twice keeps the real level
+                    level = 0
+                with open(os.path.join(d, "brightness"), "w") as f:
+                    f.write(str(level))
+            except (OSError, ValueError) as e:
+                return {"ok": False, "error": f"Couldn't set the screen's backlight: {e}"}
+        if not req.get("on"):
+            with open(BACKLIGHT_SAVE, "w") as f:
+                json.dump(saved, f)
+        return {"ok": True}
     x = x_display()
     if not x:
         return {"ok": False, "error": "The box's screen isn't running an X display (Wayland or no screen), so it can't be put to sleep from here"}
