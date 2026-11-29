@@ -1011,19 +1011,6 @@ function wireAlertsCard() {
 
 const REPO_URL = "https://github.com/Giles-de-Streel/lanpulse";
 
-// Open an outside page in its own smaller window (own title bar, can be moved, resized and closed),
-// so the dashboard stays put underneath. A normal tab on the wall screen has no Back button.
-// Returns false when the browser blocked the window; the link then opens the usual way.
-function openPopup(url, name) {
-  const w = Math.min(1100, screen.availWidth - 80), h = Math.min(800, screen.availHeight - 80);
-  const left = Math.round((screen.availWidth - w) / 2), top = Math.round((screen.availHeight - h) / 2);
-  const win = window.open(url, name, `popup,width=${w},height=${h},left=${left},top=${top}`);
-  if (!win) return false;
-  try { win.opener = null; } catch {}
-  win.focus();
-  return true;
-}
-
 function renderAdminPanel() {
   const p = $("#admin-panel");
   document.body.classList.add("admin-view");
@@ -1056,7 +1043,7 @@ function renderAdminPanel() {
           ${tool(20211, "NetAlertX", "Every device on the network, names, new-device alerts")}
           ${tool(8765, "Speedtest Tracker", "Internet speed history and test schedule")}
           <a class="toolcard" href="./?view=tools${FROM_KIOSK ? "&from=kiosk" : ""}"${FROM_KIOSK ? "" : ` target="_blank" rel="noopener"`}><b>Network tools</b><span>Ping, traceroute, DNS lookups (nslookup, dig), ARP table, port check, Wake-on-LAN, run from the box</span></a>
-          <a id="ap-repo" class="toolcard" href="${REPO_URL}" target="_blank" rel="noopener" data-popup="lanpulse-repo"><b>lanpulse on GitHub</b><span>Source code, setup guide and updates. Opens in a smaller window.</span></a>
+          <a id="ap-repo" class="toolcard" href="${REPO_URL}" target="_blank" rel="noopener" data-popup="lanpulse-repo"><b>lanpulse on GitHub</b><span>Source code, setup guide and updates.</span></a>
         </div>
       </div>
       <div class="admin-card"><h3>Phone alerts</h3><div id="ap-alerts">${alertsCard()}</div></div>
@@ -2351,13 +2338,13 @@ document.addEventListener("pointermove", (e) => {
 // scrolling the device list moves the rows away from the pop-up
 document.addEventListener("scroll", () => { if (HOVERTIP.el) { HOVERTIP.el.hidden = true; HOVERTIP.anchor = null; } }, { passive: true, capture: true });
 
-// Links marked data-popup open in a smaller window of their own. On the wall screen (Firefox --kiosk),
-// every window is forced full screen with no way back, so it shows the address to open elsewhere instead.
+// Links marked data-popup open other pages (Uptime Kuma, NetAlertX, GitHub…) in a new tab. On the wall
+// screen (Firefox --kiosk) a new tab has no way back, so it shows the address to open elsewhere instead.
+// (They used to open in a small pop-up window, but a blocked pop-up could leave the click doing nothing.)
 document.addEventListener("click", (e) => {
   const a = e.target instanceof Element && e.target.closest("a[data-popup]");
   if (!a) return;
   if (KIOSK || FROM_KIOSK || FROM_KIOSK_VIEW) { e.preventDefault(); showAddress(a.href, (a.querySelector("b") || a).textContent.trim()); return; }
-  if (openPopup(a.href, a.dataset.popup || "lanpulse-popup")) e.preventDefault();
 });
 function showAddress(href, what) {
   const box = LAST_SNAP?.extras?.box || {};
