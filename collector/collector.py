@@ -1382,6 +1382,17 @@ class SettingsAPI(BaseHTTPRequestHandler):
                     return self._send(400, {"error": res.get("error") or "Couldn't change that", **alerts_overview()})
                 WAKE.set()                           # rebuild the snapshot so the dashboard follows the switches
             return self._send(200, {"ok": True, **alerts_overview()})
+        if path == "/api/display":                           # the box's own screen: sleep until a key is pressed
+            # only from the wall screen on the box itself (it reaches Caddy through Docker's gateway or
+            # loopback), or by a signed-in administrator; another computer's Sleep button just blanks that browser
+            ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+            from_box = ip.startswith("127.") or ip == "::1" or bool(re.fullmatch(r"172\.(1[6-9]|2\d|3[01])\.\d+\.1", ip))
+            if not (from_box or self._signed_in()):
+                return self._send(403, {"error": "Only the box's own screen can be put to sleep from here"})
+            res = host_request({"type": "display", "on": bool(req.get("on"))}, wait=15)
+            if res is None:
+                return self._send(504, {"error": "The box didn't answer in time"})
+            return self._send(200 if res.get("ok") else 400, res)
         if path in ("/api/tools/run", "/api/tools/poll", "/api/tools/stop"):   # no sign-in needed
             res = tools_call({**req, "op": path.rsplit("/", 1)[1]})
             return self._send(200 if "error" not in res else (503 if res.get("missing") else 400), res)

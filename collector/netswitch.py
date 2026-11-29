@@ -1195,8 +1195,42 @@ def handle_alerts(req, nets):
     return {"ok": True, "muted": len(muted), "added": added, "removed": removed}
 
 
+def x_display():
+    """(display, xauthority) of the X server driving the box's screen (the wall screen), or None."""
+    rc, out = run(["ps", "-eo", "args"], timeout=10)
+    for line in out.splitlines():
+        a = line.split()
+        if not a or os.path.basename(a[0]) not in ("Xorg", "X"):
+            continue
+        disp = next((x for x in a[1:] if re.fullmatch(r":\d+", x)), None)
+        auth = a[a.index("-auth") + 1] if "-auth" in a and a.index("-auth") + 1 < len(a) else None
+        if disp and auth:
+            return disp, auth
+    return None
+
+
+def handle_display(req):
+    """{"on": false}: turn the box's screen off until a key is pressed; {"on": true}: back on, and back to
+    never blanking by itself (as the wall screen is set up)."""
+    x = x_display()
+    if not x:
+        return {"ok": False, "error": "The box's screen isn't running an X display (Wayland or no screen), so it can't be put to sleep from here"}
+    env = {**os.environ, "DISPLAY": x[0], "XAUTHORITY": x[1]}
+    if req.get("on"):
+        steps = [["xset", "dpms", "force", "on"], ["xset", "s", "off", "-dpms", "s", "noblank"]]
+    else:   # timeouts 0 = never by itself; "force off" switches DPMS on and blanks now. Any key or mouse wakes it.
+        steps = [["xset", "dpms", "0", "0", "0"], ["xset", "dpms", "force", "off"]]
+    for cmd in steps:
+        rc, out = run(cmd, timeout=10, env=env)
+        if rc != 0:
+            return {"ok": False, "error": f"{' '.join(cmd)} failed: {out.strip()[-200:]}"}
+    return {"ok": True}
+
+
 def handle(req):
     kind = req.get("type")
+    if kind == "display":
+        return handle_display(req)
     nets = load()
     if kind == "rename":
         nid = req.get("network") or nets.get("current")

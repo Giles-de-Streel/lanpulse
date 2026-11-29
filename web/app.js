@@ -796,6 +796,34 @@ $("#settings form").addEventListener("submit", (e) => {
 if (KIOSK) document.body.classList.add("kiosk");
 $("#open-settings").addEventListener("click", openSettings);
 
+// Sleep: blank the screen until a key is pressed. On the box's own screen (the wall screen opens
+// localhost) the box also switches the display off; anywhere else only this browser goes black.
+const ON_BOX = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+const SLEEP = { el: null, at: 0 };
+function sleepScreen() {
+  if (SLEEP.el) return;
+  const el = SLEEP.el = document.createElement("div");
+  el.id = "sleep-cover";
+  el.innerHTML = `<p>Screen asleep. Press any key to wake it.</p>`;
+  document.body.append(el);
+  SLEEP.at = Date.now();
+  // wait a moment so the click that pressed Sleep doesn't wake the screen straight away
+  if (ON_BOX) setTimeout(() => { if (SLEEP.el) api("api/display", { method: "POST", body: JSON.stringify({ on: false }) }).catch(() => {}); }, 1200);
+}
+function wakeScreen() {
+  if (!SLEEP.el || Date.now() - SLEEP.at < 1500) return;
+  SLEEP.el.remove(); SLEEP.el = null;
+  if (ON_BOX) api("api/display", { method: "POST", body: JSON.stringify({ on: true }) }).catch(() => {});
+  refresh();
+}
+addEventListener("keydown", (e) => { if (SLEEP.el) { e.preventDefault(); e.stopPropagation(); wakeScreen(); } }, true);
+for (const ev of ["mousedown", "touchstart"]) addEventListener(ev, (e) => { if (SLEEP.el) { e.preventDefault(); wakeScreen(); } }, { capture: true, passive: false });
+{
+  const b = $("#sleep-btn");
+  b.hidden = !!VIEW;                                   // main page only
+  b.addEventListener("click", sleepScreen);
+}
+
 // Light / Dark switch: remembered in this browser (the wall screen keeps its own choice)
 for (const r of document.querySelectorAll("#theme-switch input")) {
   r.checked = r.value === document.documentElement.dataset.theme;

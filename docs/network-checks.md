@@ -168,6 +168,15 @@ On the wall screen a **⏸ Pause** button stops refreshing, paging between group
 deploy, so someone can read the screen or use a detail page. It shows how many minutes are left and
 resumes by itself after 10 minutes, so a forgotten pause can't leave the screen frozen.
 
+## Sleep button
+
+**☾ Sleep** on the main page turns the screen off until a key is pressed (a click or tap also wakes it).
+On the box's own screen (the wall screen, which opens `localhost`) the box switches the display off
+with `xset dpms force off` and, on waking, back to never blanking by itself. `POST /api/display` only
+accepts that from the box itself or a signed-in administrator. On any other computer the button only
+turns that browser window black; it never touches the box's screen. Moving the mouse also wakes the
+box's display (the page stays black until a key or click). Needs an X display (not Wayland).
+
 ## Wall screen updates itself
 
 The wall screen checks the page files' version tags (ETag) every minute and reloads itself when they
