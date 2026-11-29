@@ -200,13 +200,21 @@ fi
 # <name>.local answers with the IPv4 address only. Many ISPs (5G home internet especially) give
 # devices public IPv6 addresses; if lanpulse.local resolves to one, the browser treats the page as a
 # public site and blocks its own files from the private IPv4 address, and Caddy refuses /api.
+# (use-ipv6=no alone isn't enough: avahi still lists IPv6 addresses in its IPv4 answers.)
+# Docker's bridges are left out too, or the name can resolve to an internal 172.x address.
 AVC=/etc/avahi/avahi-daemon.conf
-if [ -f "$AVC" ]; then
-  if grep -qE '^#?[[:space:]]*use-ipv6=' "$AVC"; then
-    sed -i -E 's/^#?[[:space:]]*use-ipv6=.*/use-ipv6=no/' "$AVC"
+avahi_set() {   # avahi_set <section> <key> <value>
+  if grep -qE "^#?[[:space:]]*$2=" "$AVC"; then
+    sed -i -E "s|^#?[[:space:]]*$2=.*|$2=$3|" "$AVC"
   else
-    sed -i -E 's/^\[server\]/[server]\nuse-ipv6=no/' "$AVC"
+    sed -i -E "s|^\[$1\]|[$1]\n$2=$3|" "$AVC"
   fi
+}
+if [ -f "$AVC" ]; then
+  avahi_set server use-ipv6 no
+  avahi_set publish publish-aaaa-on-ipv4 no
+  DENY=$(ls /sys/class/net | grep -E '^(docker[0-9]+|br-[0-9a-f]+)$' | paste -sd, -)
+  [ -n "$DENY" ] && avahi_set server deny-interfaces "$DENY"
 fi
 systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
 systemctl restart avahi-daemon >/dev/null 2>&1 || true

@@ -67,7 +67,7 @@ runs mDNS (Avahi), so from a phone or PC on the same network open:
 
     http://lanpulse.local:8080
 
-`lanpulse.local` answers with the box's IPv4 address only (Avahi `use-ipv6=no`). Internet providers
+`lanpulse.local` answers with the box's IPv4 address only (Avahi `use-ipv6=no` and `publish-aaaa-on-ipv4=no`, and not on Docker's internal bridges). Internet providers
 that hand out public IPv6 addresses (5G home internet often does) would otherwise make the browser
 treat the dashboard as a public site and block its own files, and the box refuses `/api` from public
 addresses.
