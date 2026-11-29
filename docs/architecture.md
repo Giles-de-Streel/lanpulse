@@ -68,6 +68,36 @@ PROVIDERS.mything = {
 | `kiosk-setup.sh [user] [url]` | auto-login wall screen |
 | `backup.sh` | nightly data tarball (cron) |
 
+## The box API (`/api`, collector)
+
+Caddy passes `/api/*` to the collector and refuses it from outside private addresses. "Admin" means
+signed in with the administrator password (an HttpOnly session cookie).
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /api/session` | anyone | is an admin password set, is this browser signed in |
+| `POST /api/admin/setup`, `/api/login`, `/api/logout`, `/api/admin/password` | anyone / admin | create the password, sign in and out, change it |
+| `GET /api/settings`, `POST /api/router` | admin | box settings and the router login (`config/settings.json`, never served) |
+| `GET`/`POST /api/network` | admin | this network: rename, device list, forget, confirm/reject, Wi-Fi scan and join |
+| `POST /api/device/name` | admin | name a device found on the network |
+| `GET`/`POST /api/alerts` | admin | the Alerts page: on/off per watched device and check, new-device alerts, watch / stop watching |
+| `POST /api/alerts/test` | admin | send a test push to each ntfy topic |
+| `GET /api/tools`, `POST /api/tools/run\|poll\|stop` | anyone on the LAN | the Tools page |
+| `POST /api/display` | the box's own screen, or admin | sleep the box's display until a key is pressed (`xset dpms`) |
+
+## Changes the host carries out
+
+The collector runs in a container and can't touch Uptime Kuma's database, the network or the screen.
+For those it writes a request to `config/requests/<id>.req`; a systemd path unit starts
+`netswitch.py` (root, on the host), which writes `<id>.res`, and the collector waits for it.
+Request types: `rename`, `monitors` (a network's device list), `alerts` (mute/unmute monitors, `watch`
+adds devices, `unwatch` removes them), `forget`, `confirm`, `reject`, `split`, `wifi_scan`, `wifi_join`
+and `display` (screen off/on).
+
+Alert switches live in `config/alerts.json`: `muted_monitors` (netswitch: no notification attached, and
+the collector leaves them out of the snapshot, so they don't show on the dashboard), `checks_off` and
+`new_devices` (collector, read by `alerts.py`).
+
 The Tools page (`?view=tools`: ping, traceroute, DNS, ARP table and more) is described in
 [network-tools.md](network-tools.md).
 

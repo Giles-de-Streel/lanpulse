@@ -162,6 +162,13 @@ choices. A URL parameter overrides the saved choice, which is handy for the kios
 | Text size (A A A A) | small, normal, large, extra large | `?size=s`, `m`, `l` or `xl` | `lp-size` |
 | ◐ Contrast | black and white with deeper status colours, in either theme | `?contrast=high` or `?contrast=normal` | `lp-contrast` |
 
+## Wall screen fits the screen
+
+The wall screen never scrolls. When everything doesn't fit, it steps down until it does: smaller
+(compact) tiles, then mini tiles with every group still shown, then healthy groups folded into one-line
+summaries ("Network health: all 11 working"), then all healthy groups merged into one line. Groups
+with a problem always stay full size and come first; if even they don't fit, they rotate in pages.
+
 ## Wall screen pause
 
 On the wall screen a **⏸ Pause** button stops refreshing, paging between groups, and reloading after a
