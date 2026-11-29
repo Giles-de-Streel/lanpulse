@@ -1046,6 +1046,10 @@ function renderAdminPanel() {
           <a id="ap-repo" class="toolcard" href="${REPO_URL}" target="_blank" rel="noopener" data-popup="lanpulse-repo"><b>lanpulse on GitHub</b><span>Source code, setup guide and updates.</span></a>
         </div>
       </div>
+      <div class="admin-card"><h3>Alerts</h3>
+        <p>Choose what sends a phone alert: every watched device, the box's network checks and new devices, each with an on/off switch. You can also start watching other devices from there.</p>
+        <a class="button" href="./?view=alerts&back=admin${FROM_KIOSK ? "&from=kiosk" : ""}">Choose what sends alerts</a>
+      </div>
       <div class="admin-card"><h3>Phone alerts</h3><div id="ap-alerts">${alertsCard()}</div></div>
       <div class="admin-card"><h3>Box health</h3><div id="ap-health">${adminHealth()}</div></div>
       <div class="admin-card"><h3>Administrator password</h3>
@@ -1430,7 +1434,7 @@ async function openWifi() {
 }
 
 loadBoxSettings().then(() => {
-  if (VIEW === "tools") { TOOLS.noBox = !SESSION; if (LAST_SNAP) renderView(LAST_SNAP); return; }
+  if (VIEW === "tools" || VIEW === "alerts") { TOOLS.noBox = !SESSION; if (LAST_SNAP) renderView(LAST_SNAP); return; }
   if (LAST_SNAP && canRename()) render(LAST_SNAP);   // adds the ✎ buttons
 });
 setInterval(loadBoxSettings, 60_000);
@@ -1469,13 +1473,14 @@ function renderView(snap) {
   const v = $("#view");
   v.hidden = false;
   const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "history" ? "History"
-    : VIEW === "tools" ? "Network tools" : "Devices on the network";
+    : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : "Devices on the network";
   document.title = `${title} · ${site.name || "lanpulse"}`;
   $("#site-name").textContent = title;
   $("#site-desc").textContent = site.name || "";
   $("#updated").textContent = snap.generated ? `Updated ${ago(snap.generated)}` : "";
   $("#updated").dataset.t = snap.generated || "";
   if (VIEW === "tools") { viewTools(x); toolsKioskReturn(); return; }
+  if (VIEW === "alerts") { viewAlerts(x); return; }
   if (!v.dataset.built) {
     v.dataset.built = VIEW;
     const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>`
@@ -2132,6 +2137,179 @@ function demoToolPlay(run) {
     if (!run.done) setTimeout(tick, run.req.tool === "ping" || run.req.tool === "mtr" ? 450 : 120);
   };
   setTimeout(tick, 250);
+}
+
+// ---------------------------------------------------------------- Alerts page (?view=alerts, administrator)
+// Everything that can send a phone alert, each with an on/off switch:
+//   watched devices and checks (Uptime Kuma), the box's own network checks and new devices (lanpulse),
+//   and devices on the network that aren't watched yet (switching one on starts watching it).
+const AL = { data: null, q: "", msg: "", msgOk: true, busy: new Set(), demo: false, authKey: null };
+const AL_SKIP = new Set(["net-airspace", "net-utilization", "net-devices", "net-weak-wifi"]);   // informational only (as alerts.py)
+
+function alertsAuth() {
+  if (!SESSION) return settings.source !== "local" || TOOLS.noBox ? "demo" : "loading";
+  return SESSION.signed_in ? "" : "signin";
+}
+
+function alertsDemoData(x) {
+  const snap = LAST_SNAP || {};
+  const items = (snap.groups || []).flatMap((g) => g.items.map((i) => ({ ...i, group: g.name })));
+  const kuma = items.filter((i) => !["netcheck", "box"].includes(i.kind));      // the demo's watched devices
+  const names = new Set(kuma.map((i) => i.name));
+  const ipOf = (n) => ((x.devices || []).find((d) => d.name === n) || {}).ip || "";
+  return {
+    monitors: kuma.map((i, n) => ({ id: n + 1, name: i.name, group: i.group, type: i.kind || "ping", target: i.target || ipOf(i.name),
+      on: !/printer|projector|tv/i.test(i.name), attached: true, box: i.group === "Monitoring box" })),
+    checks: items.filter((i) => ["netcheck", "box"].includes(i.kind) && !AL_SKIP.has(i.id))
+      .map((i) => ({ id: i.id, name: i.name, group: i.group, status: i.status, message: i.message || "", on: true })),
+    devices: (x.devices || []).filter((d) => d.ip && !names.has(d.name) && !d.this_box).slice(0, 40)
+      .map((d) => ({ ip: d.ip, mac: d.mac, name: d.name, named: d.named, hint: d.hint, vendor: d.vendor, online: d.online !== false, new: !!d.new })),
+    new_devices: true, phone: 1, silenced: false, network: (snap.site || {}).name,
+  };
+}
+
+function viewAlerts(x) {
+  const v = $("#view");
+  if (v.dataset.alerts !== "1") {
+    v.dataset.alerts = "1";
+    const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>`
+      : params.get("back") === "admin" ? `<a class="button ghost" href="./?admin">← Admin view</a>`
+      : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
+    v.innerHTML = `
+      <div class="view-bar">${back}
+        <input id="al-q" type="search" placeholder="Search name, IP address, maker…" autocomplete="off"></div>
+      <div id="al-top"></div>
+      <div id="al-body"><p class="help">Loading…</p></div>`;
+    $("#al-q").addEventListener("input", (e) => { AL.q = e.target.value.toLowerCase(); alertsDraw(); });
+    v.addEventListener("change", alertsChange);
+    v.addEventListener("click", alertsClick);
+    toolsKioskReturn();
+  }
+  const a = alertsAuth();
+  if (a === AL.authKey && (a || AL.data)) { if (AL.demo) alertsDraw(); return; }
+  AL.authKey = a;
+  if (a === "demo") { AL.demo = true; AL.data = AL.data || alertsDemoData(x); alertsDraw(); return; }
+  if (a === "loading") { $("#al-body").innerHTML = `<p class="help">Connecting to the box…</p>`; return; }
+  if (a === "signin") {
+    $("#al-body").innerHTML = `<p class="warning">Sign in as administrator to choose what sends alerts. <button type="button" id="al-signin">Administrator sign-in</button></p>`;
+    $("#al-signin").onclick = () => { AFTER_SIGNIN = () => renderView(LAST_SNAP); openSignIn("Sign in to choose what sends alerts."); };
+    return;
+  }
+  alertsLoad();
+}
+
+async function alertsLoad() {
+  try {
+    const [r, j] = await api("api/alerts");
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    AL.data = j;
+  } catch (err) { AL.msg = `Couldn't load the alert settings: ${err.message}`; AL.msgOk = false; }
+  alertsDraw();
+}
+
+const alSwitch = (key, on, label) => `<label class="sw${AL.busy.has(key) ? " busy" : ""}">
+  <input type="checkbox" role="switch" data-k="${esc(key)}"${on ? " checked" : ""}${AL.busy.has(key) ? " disabled" : ""} aria-label="${esc(label)}"><span></span></label>`;
+const alMatch = (...f) => !AL.q || f.some((s) => s && String(s).toLowerCase().includes(AL.q));
+
+function alertsDraw() {
+  const d = AL.data;
+  const top = $("#al-top");
+  if (!d) { top.innerHTML = AL.msg ? `<p class="result bad">${esc(AL.msg)}</p>` : ""; return; }
+  top.innerHTML = [
+    AL.demo ? `<p class="warning">This is the demo: switches change only this page. On a lanpulse box they decide what sends a phone alert.</p>` : "",
+    d.silenced ? `<p class="warning">All of lanpulse's own alerts are turned off on the box (<code>LANPULSE_ALERTS=0</code> in lanpulse.env). Uptime Kuma's alerts still follow the switches below.</p>` : "",
+    !d.phone ? `<p class="warning">No phone-alert topic is set up yet, so nothing is sent. The switches are saved and start working once you set one up (see <b>Phone alerts</b> in the admin view).</p>`
+      : `<p class="help">Switched-on items send a phone alert (ntfy) when they stop working, and again when they recover. Switched-off items are still checked and shown on the dashboard; they just don't alert.</p>`,
+    AL.msg ? `<p class="result ${AL.msgOk ? "good" : "bad"}">${esc(AL.msg)}</p>` : "",
+  ].join("");
+  const sec = (title, help, rows, bulk) => rows.length ? `<section class="al-sec"><div class="al-head"><h3>${title}</h3>${bulk || ""}</div>${help ? `<p class="help">${help}</p>` : ""}<div class="al-list">${rows.join("")}</div></section>` : "";
+  const row = (key, on, name, sub, extra = "") => `<div class="al-row${on ? "" : " off"}"><div class="al-name"><b>${name}</b>${sub ? `<span>${sub}</span>` : ""}</div>${extra}${alSwitch(key, on, typeof name === "string" ? name.replace(/<[^>]+>/g, "") : "")}</div>`;
+  const bulk = (k) => `<span class="al-bulk"><button type="button" class="ghost small" data-bulk="${k}:1">All on</button><button type="button" class="ghost small" data-bulk="${k}:0">All off</button></span>`;
+
+  // watched devices and checks, by group
+  const mons = d.monitors.filter((m) => alMatch(m.name, m.target, m.group));
+  const groups = [...new Set(mons.map((m) => m.group))];
+  const monRows = groups.flatMap((g) => [`<div class="al-group">${esc(g)}</div>`,
+    ...mons.filter((m) => m.group === g).map((m) => row(`m:${m.id}`, m.on, esc(m.name),
+      `<span class="mono">${esc(m.target)}</span>${m.on && !m.attached && d.phone ? ` · <span class="weak">alert not attached yet</span>` : ""}`))]);
+  const ckRows = [
+    ...(alMatch("new devices joining the network") ? [row("n:new", d.new_devices !== false, "New devices joining the network", "One message listing devices seen for the first time")] : []),
+    ...d.checks.filter((c) => alMatch(c.name, c.group, c.message)).map((c) => row(`c:${c.id}`, c.on, esc(c.name),
+      `${esc(c.group || "")}${c.message ? ` · ${esc(c.message.slice(0, 120))}` : ""}`)),
+  ];
+  const devs = d.devices.filter((x) => alMatch(x.name, x.hint, x.ip, x.mac, x.vendor))
+    .sort((a, b) => (b.online - a.online) || ipNum(a.ip) - ipNum(b.ip));
+  const devRows = devs.map((x) => {
+    const nm = x.name ? (x.named ? esc(x.name) : `“${esc(x.name)}”`) : x.hint ? `<i>Probably ${esc(x.hint)}</i>` : esc(x.vendor || "Unknown device");
+    return row(`w:${x.ip}`, false, nm, `<span class="mono">${esc(x.ip)}</span>${x.vendor ? ` · ${esc(x.vendor)}` : ""}${x.online ? "" : " · offline now"}${x.new ? ` · <span class="new-chip">new</span>` : ""}`);
+  });
+  $("#al-body").innerHTML =
+    sec("Watched devices and checks", "Checked every minute by Uptime Kuma.", monRows, mons.length > 1 ? bulk("m") : "") +
+    sec("Network health and new devices", "The box's own checks (every 10 minutes) and its own health.", ckRows, ckRows.length > 1 ? bulk("c") : "") +
+    sec("Other devices on this network", "Not watched yet. Switching one on starts watching it (ping every minute) with alerts on; Uptime Kuma restarts for a few seconds to add it.", devRows, "") +
+    (!mons.length && !ckRows.length && !devRows.length ? `<p class="help">Nothing matches “${esc(AL.q)}”.</p>` : "");
+}
+
+async function alertsSend(body, keys, okMsg) {
+  keys.forEach((k) => AL.busy.add(k));
+  alertsDraw();
+  try {
+    if (AL.demo) {
+      await new Promise((ok) => setTimeout(ok, 300));
+      for (const [id, on] of Object.entries(body.monitors || {})) { const m = AL.data.monitors.find((x) => String(x.id) === id); if (m) m.on = on; }
+      for (const [id, on] of Object.entries(body.checks || {})) { const c = AL.data.checks.find((x) => x.id === id); if (c) c.on = on; }
+      if (typeof body.new_devices === "boolean") AL.data.new_devices = body.new_devices;
+      for (const w of body.watch || []) {
+        AL.data.devices = AL.data.devices.filter((x) => x.ip !== w.ip);
+        AL.data.monitors.push({ id: 9000 + AL.data.monitors.length, name: w.name, group: "Devices", type: "ping", target: w.ip, on: true, attached: true });
+      }
+      AL.msg = okMsg; AL.msgOk = true;
+    } else {
+      const [r, j] = await api("api/alerts", { method: "POST", body: JSON.stringify(body) });
+      if (j.monitors) AL.data = j;
+      if (r.status === 401) { SESSION.signed_in = false; AL.authKey = null; AL.msg = ""; keys.forEach((k) => AL.busy.delete(k)); renderView(LAST_SNAP); return; }
+      AL.msg = r.ok ? okMsg : j.error || `Failed (HTTP ${r.status})`;
+      AL.msgOk = r.ok;
+    }
+  } catch (err) { AL.msg = `Couldn't reach the box: ${err.message}`; AL.msgOk = false; }
+  keys.forEach((k) => AL.busy.delete(k));
+  alertsDraw();
+}
+
+function alertsBody(entries) {
+  const body = {};
+  for (const [k, on] of entries) {
+    const [t, id] = [k.slice(0, 1), k.slice(2)];
+    if (t === "m") (body.monitors ||= {})[id] = on;
+    else if (t === "c") (body.checks ||= {})[id] = on;
+    else if (t === "n") body.new_devices = on;
+  }
+  return body;
+}
+
+function alertsChange(e) {
+  const inp = e.target.closest("input[data-k]");
+  if (!inp) return;
+  const k = inp.dataset.k, on = inp.checked;
+  if (k.startsWith("w:")) {
+    const dv = AL.data.devices.find((x) => x.ip === k.slice(2));
+    const name = (dv && (dv.name || (dv.hint && `Probably ${dv.hint}`) || dv.vendor)) || `Device ${k.slice(2)}`;
+    alertsSend({ watch: [{ ip: k.slice(2), name: name.slice(0, 80), description: dv?.vendor || "" }] }, [k],
+      `Now watching ${name} (${k.slice(2)}) with alerts on.`);
+    return;
+  }
+  const label = inp.getAttribute("aria-label");
+  alertsSend(alertsBody([[k, on]]), [k], `Alerts ${on ? "on" : "off"}: ${label}.`);
+}
+
+function alertsClick(e) {
+  const b = e.target.closest("[data-bulk]");
+  if (!b) return;
+  const [sec, v] = b.dataset.bulk.split(":"), on = v === "1";
+  const keys = sec === "m" ? AL.data.monitors.filter((m) => alMatch(m.name, m.target, m.group)).map((m) => `m:${m.id}`)
+    : [...(alMatch("new devices joining the network") ? ["n:new"] : []), ...AL.data.checks.filter((c) => alMatch(c.name, c.group, c.message)).map((c) => `c:${c.id}`)];
+  if (!keys.length) return;
+  alertsSend(alertsBody(keys.map((k) => [k, on])), keys, `Alerts ${on ? "on" : "off"} for ${keys.length} item${keys.length === 1 ? "" : "s"}.`);
 }
 
 // ---------------------------------------------------------------- History page (?view=history)
