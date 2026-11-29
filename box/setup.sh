@@ -197,6 +197,17 @@ if [ -n "$LP_HOST" ] && [ "$(hostname)" != "$LP_HOST" ]; then
   grep -q "^127\.0\.1\.1" /etc/hosts || echo "127.0.1.1 $LP_HOST" >> /etc/hosts
   echo "renamed $OLD -> $LP_HOST"
 fi
+# <name>.local answers with the IPv4 address only. Many ISPs (5G home internet especially) give
+# devices public IPv6 addresses; if lanpulse.local resolves to one, the browser treats the page as a
+# public site and blocks its own files from the private IPv4 address, and Caddy refuses /api.
+AVC=/etc/avahi/avahi-daemon.conf
+if [ -f "$AVC" ]; then
+  if grep -qE '^#?[[:space:]]*use-ipv6=' "$AVC"; then
+    sed -i -E 's/^#?[[:space:]]*use-ipv6=.*/use-ipv6=no/' "$AVC"
+  else
+    sed -i -E 's/^\[server\]/[server]\nuse-ipv6=no/' "$AVC"
+  fi
+fi
 systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
 systemctl restart avahi-daemon >/dev/null 2>&1 || true
 
