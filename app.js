@@ -822,24 +822,32 @@ $("#open-settings").addEventListener("click", openSettings);
 // localhost) the lanpulse machine also switches the display off; anywhere else only this browser goes black.
 const ON_BOX = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 const SLEEP = { el: null, at: 0 };
-function sleepScreen() {
+// The wall screen reloads itself after every deploy (and Firefox may restart). The backlight stays off across
+// that, so the asleep state is remembered in this browser and the cover comes back; otherwise nothing on the
+// fresh page would turn the screen back on when a key is pressed.
+const SLEEP_KEY = "lp-asleep";
+function sleepScreen(restored) {
   if (SLEEP.el) return;
   const el = SLEEP.el = document.createElement("div");
   el.id = "sleep-cover";
   el.innerHTML = `<p>Screen asleep. Press any key to wake it.</p>`;
   document.body.append(el);
   SLEEP.at = Date.now();
+  if (ON_BOX) try { localStorage.setItem(SLEEP_KEY, "1"); } catch { /* private mode */ }
   // wait a moment so the click that pressed Sleep doesn't wake the screen straight away
-  if (ON_BOX) setTimeout(() => { if (SLEEP.el) api("api/display", { method: "POST", body: JSON.stringify({ on: false }) }).catch(() => {}); }, 1200);
+  if (ON_BOX && !restored) setTimeout(() => { if (SLEEP.el) api("api/display", { method: "POST", body: JSON.stringify({ on: false }) }).catch(() => {}); }, 1200);
 }
 function wakeScreen() {
   if (!SLEEP.el || Date.now() - SLEEP.at < 1500) return;
   SLEEP.el.remove(); SLEEP.el = null;
+  try { localStorage.removeItem(SLEEP_KEY); } catch { /* private mode */ }
   if (ON_BOX) api("api/display", { method: "POST", body: JSON.stringify({ on: true }) }).catch(() => {});
   refresh();
 }
+if (ON_BOX) { try { if (localStorage.getItem(SLEEP_KEY)) sleepScreen(true); } catch { /* private mode */ } }
 addEventListener("keydown", (e) => { if (SLEEP.el) { e.preventDefault(); e.stopPropagation(); wakeScreen(); } }, true);
 for (const ev of ["mousedown", "touchstart"]) addEventListener(ev, (e) => { if (SLEEP.el) { e.preventDefault(); wakeScreen(); } }, { capture: true, passive: false });
+addEventListener("mousemove", (e) => { if (SLEEP.el && (Math.abs(e.movementX) + Math.abs(e.movementY)) > 3) wakeScreen(); }, { passive: true });
 {
   const b = $("#sleep-btn");
   b.hidden = !!VIEW;                                   // main page only
