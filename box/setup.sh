@@ -358,6 +358,12 @@ echo "== done"
 docker ps --format '{{.Names}}  {{.Status}}'
 echo
 systemctl start lanpulse-network.service || true   # detect the current network now (adds the starter checks)
+# wall screen: restart its browser so it shows the version just installed, without waiting for the page's own
+# reload check. The kiosk launcher reopens the browser about 5 s after it ends with an error (KILL); its profile has
+# crash-restore turned off, so it comes straight back to the dashboard.
+if pkill -KILL -f -- '--profile [^ ]*kiosk|--user-data-dir=[^ ]*kiosk-chromium' 2>/dev/null; then
+  echo "Wall screen: restarted its browser to show the new version"
+fi
 # every address the lanpulse machine has (cable and Wi-Fi can both be connected); the main one (default route) first
 MAIN=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}')
 ADDRS=$(ip -4 -o addr show scope global 2>/dev/null | grep -v -E ' (docker|br-|veth)' \
