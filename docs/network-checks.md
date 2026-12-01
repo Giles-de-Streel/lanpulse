@@ -4,7 +4,7 @@ lanpulse looks at the network itself as well as individual devices. Nothing here
 
 ## netcheck (built in, needs no passwords)
 
-`collector/netcheck.py` runs on the lanpulse monitoring machine every 10 minutes (systemd `lanpulse-netcheck.timer`) and writes `data/netcheck.json`. The collector's `netcheck` source shows the results in a **Network health** group.
+`collector/netcheck.py` runs on the lanpulse machine every 10 minutes (systemd `lanpulse-netcheck.timer`) and writes `data/netcheck.json`. The collector's `netcheck` source shows the results in a **Network health** group.
 
 | Check | Looks for | Tool |
 |---|---|---|
@@ -14,7 +14,7 @@ lanpulse looks at the network itself as well as individual devices. Nothing here
 | Connection to router / internet | packet loss and jitter | `ping` |
 | Name lookups | DNS failures and slow answers | `dig` |
 | Public IP | the current address and when it changes | api.ipify.org (the only outside call) |
-| Wi-Fi airspace | each visible network name (bands, channels, security), channel congestion per band (measured airtime when access points report it, otherwise estimated from neighbours, with 2.4 GHz partial overlap), only flags channel problems when neighbours are actually heard, old/open security, look-alike and new access points, 6 GHz when the adapter supports it | `iw scan` with the lanpulse monitoring machine's Wi-Fi adapter |
+| Wi-Fi airspace | each visible network name (bands, channels, security), channel congestion per band (measured airtime when access points report it, otherwise estimated from neighbours, with 2.4 GHz partial overlap), only flags channel problems when neighbours are actually heard, old/open security, look-alike and new access points, 6 GHz when the adapter supports it | `iw scan` with the lanpulse machine's Wi-Fi adapter |
 | Internet speed | latest Speedtest Tracker result vs this site's 14-day normal; warns on two slow tests in a row or failing tests | Speedtest Tracker database (read-only) |
 | Devices | online, new (last 24 h) and unidentified devices | NetAlertX database (read-only) |
 | Internet uplink | cellular signal (band, bars, RSRP, SINR) and gateway restarts, for 5G/LTE home internet gateways that publish it without a login (T-Mobile so far; add probes to `UPLINKS`) | gateway local API |
@@ -22,7 +22,7 @@ lanpulse looks at the network itself as well as individual devices. Nothing here
 Statuses: `up`, `warn` (needs a look: the dashboard stays usable, amber), `down`, `unknown`.
 Each check can be turned off with `NETCHECK_<NAME>=0` in `lanpulse.env`, where the tuning settings also live.
 
-For trustworthy results, plug the lanpulse monitoring machine into the main router with a cable. A Wi-Fi-connected lanpulse monitoring machine can still do everything except it measures its own Wi-Fi link too, so the dashboard says so.
+For trustworthy results, plug the lanpulse machine into the main router with a cable. A Wi-Fi-connected lanpulse machine can still do everything except it measures its own Wi-Fi link too, so the dashboard says so.
 
 ## router adapters (optional, need a router login)
 
@@ -46,9 +46,9 @@ Adding another: write `router_<name>(url, user, pw)` in `collector.py` that retu
 
 ## Administrator sign-in
 
-Settings changes (such as the router connection) need an administrator sign-in. The first time anyone signs in on a lanpulse monitoring machine, the dashboard asks them to create the administrator password (at least 8 characters). Only a salted PBKDF2 hash is stored, in `/opt/monitor/config/settings.json`. Sessions last 12 hours; sign-ins started from the wall screen return to it after 10 minutes without use. After 5 wrong passwords, sign-in pauses for a minute.
+Settings changes (such as the router connection) need an administrator sign-in. The first time anyone signs in on a lanpulse machine, the dashboard asks them to create the administrator password (at least 8 characters). Only a salted PBKDF2 hash is stored, in `/opt/monitor/config/settings.json`. Sessions last 12 hours; sign-ins started from the wall screen return to it after 10 minutes without use. After 5 wrong passwords, sign-in pauses for a minute.
 
-Forgot the password? On the lanpulse monitoring machine: `sudo rm /opt/monitor/config/settings.json && cd /opt/monitor && sudo docker compose restart lanpulse-collector`. This also removes the saved router login, so you'd reconnect the router afterwards.
+Forgot the password? On the lanpulse machine: `sudo rm /opt/monitor/config/settings.json && cd /opt/monitor && sudo docker compose restart lanpulse-collector`. This also removes the saved router login, so you'd reconnect the router afterwards.
 
 ## Detail pages
 
@@ -72,13 +72,13 @@ they open in place with a Back button and return by themselves after 5 minutes.
 **⬇ CSV** on the Devices, Wi-Fi signal and History pages downloads what is shown, after search, filter
 and sort, as a spreadsheet file. The button is hidden on the wall screen.
 
-The device column on the main page has its own search box (name, IP, MAC, maker, access point). The lanpulse monitoring machine
+The device column on the main page has its own search box (name, IP, MAC, maker, access point). The lanpulse machine
 keeps what you type across the 30-second refreshes.
 
 ## Network tools page
 
 The **Tools** button under the banner (`?view=tools`) runs ping, traceroute, MTR, nslookup, dig, the
-ARP table, ARP scan, port checks, nmap, TLS cipher checks, whois, web checks and Wake-on-LAN from the lanpulse monitoring machine. No sign-in is needed.
+ARP table, ARP scan, port checks, nmap, TLS cipher checks, whois, web checks and Wake-on-LAN from the lanpulse machine. No sign-in is needed.
 See [network-tools.md](network-tools.md).
 
 ## History page
@@ -102,15 +102,15 @@ snapshot as `extras.history`. Kuma's daily buckets start at midnight UTC.
 **Choose what sends alerts** in the admin view opens `?view=alerts` (administrator sign-in needed).
 It lists everything that can send a phone alert, each with an on/off switch that takes effect at once:
 
-- **Watched devices and checks**: every Uptime Kuma monitor on this network's list, plus the lanpulse monitoring machine's own
+- **Watched devices and checks**: every Uptime Kuma monitor on this network's list, plus the lanpulse machine's own
   services, grouped as on the dashboard. On = shown on the dashboard, with Kuma's default
   notifications attached. Off = no notification attached (no phone alert) and left out of the
   dashboard and its banner; Kuma keeps checking it quietly, so switching it back on brings it straight
   back with its history.
   **Stop watching** (click twice to confirm) removes the check from this network's list, so its tile
-  leaves the dashboard, and the device moves back to the list below. The lanpulse monitoring machine's own checks can't be
+  leaves the dashboard, and the device moves back to the list below. The lanpulse machine's own checks can't be
   removed. Kuma restarts for a few seconds.
-- **Network health and new devices**: lanpulse's own alerts: each network health check, the lanpulse monitoring machine's
+- **Network health and new devices**: lanpulse's own alerts: each network health check, the lanpulse machine's
   disk and power, and **New devices joining the network** (one message listing first-time devices).
   Off here only stops the phone alert; the tile stays on the dashboard.
 - **Other devices on this network**: devices the device finder has seen that aren't watched yet.
@@ -133,20 +133,20 @@ App Store), the topic and server to subscribe to (read from Uptime Kuma's ntfy n
 button, and **Send a test alert**. The topic is shown only to a signed-in administrator, because on a
 public ntfy server anyone who knows the topic can read the alerts.
 
-### lanpulse monitoring machine restarts
+### lanpulse machine restarts
 
-The lanpulse monitoring machine can't check anything while it is off or restarting, so a reboot, crash or power cut would
+The lanpulse machine can't check anything while it is off or restarting, so a reboot, crash or power cut would
 otherwise leave only a silent gap. On start-up the collector compares the machine's boot time
 (`/proc/stat`, shared with the host) with the one it saved last time; if it changed, the History
-timeline gets a "lanpulse monitoring machine restarted" entry saying how long monitoring was paused (time since the
+timeline gets a "lanpulse machine restarted" entry saying how long monitoring was paused (time since the
 last snapshot before the reboot). Gaps over 15 minutes are flagged as a possible power cut or switch-off.
 Restarting only the collector (updates) is not logged.
 
 ## Clock
 
 An analogue clock sits to the right of the Router / Internet / Name lookups pies. The status banner shows the date and time of the device viewing the page (ticking) and whether that
-clock matches internet time. Below it is the lanpulse monitoring machine's own time and whether *its* clock matches
-internet time. Browsers can't use NTP, so every network check the lanpulse monitoring machine queries public NTP servers
+clock matches internet time. Below it is the lanpulse machine's own time and whether *its* clock matches
+internet time. Browsers can't use NTP, so every network check the lanpulse machine queries public NTP servers
 (`NETCHECK_NTP_SERVERS`, default time.cloudflare.com, time.google.com, pool.ntp.org, time.nist.gov,
 time.windows.com; `NETCHECK_NTP=0` turns it off) and records its own offset in `extras.time`. The page
 compares the PC with the server through the HTTP `Date` header (1-second resolution), so a PC within
@@ -179,12 +179,12 @@ resumes by itself after 10 minutes, so a forgotten pause can't leave the screen 
 ## Sleep button
 
 **☾ Sleep** on the main page turns the screen off until a key is pressed (a click or tap also wakes it).
-On the lanpulse monitoring machine's own screen (the wall screen, which opens `localhost`) the lanpulse monitoring machine also turns its built-in
+On the lanpulse machine's own screen (the wall screen, which opens `localhost`) the lanpulse machine also turns its built-in
 panel's backlight down to 0, and back to the level it had when a key or click wakes the page.
-`POST /api/display` only accepts that from the lanpulse monitoring machine itself or a signed-in administrator. On any other
-computer the button only turns that browser window black; it never touches the lanpulse monitoring machine's screen.
+`POST /api/display` only accepts that from the lanpulse machine itself or a signed-in administrator. On any other
+computer the button only turns that browser window black; it never touches the lanpulse machine's screen.
 The backlight is used rather than `xset dpms force off` because switching the display off froze the
-Intel test laptop (HD 620) now and then. Only a lanpulse monitoring machine without a backlight (an external monitor) uses
+Intel test laptop (HD 620) now and then. Only a lanpulse machine without a backlight (an external monitor) uses
 DPMS, which needs an X display (not Wayland); there moving the mouse also wakes the display.
 
 ## Wall screen updates itself

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lanpulse pre-deploy check: run before pushing, publishing or copying files to a lanpulse monitoring machine.
+# lanpulse pre-deploy check: run before pushing, publishing or copying files to a lanpulse machine.
 #   - Python files compile, shell scripts parse
 #   - the dashboard loads in a headless browser (main page, wall screen, devices / Wi-Fi / history
 #     pages, light and dark) with the demo data, finishes drawing, and logs no script errors

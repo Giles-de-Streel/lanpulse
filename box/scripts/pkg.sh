@@ -1,7 +1,7 @@
 #!/bin/bash
 # lanpulse: package helper shared by setup.sh and kiosk-setup.sh. Source it; don't run it.
 # Finds the distro's package manager (apt, dnf, zypper or pacman) and maps lanpulse's
-# generic tool names to that distro's package names, so the lanpulse monitoring machine isn't tied to one distro.
+# generic tool names to that distro's package names, so the lanpulse machine isn't tied to one distro.
 #   pkg_refresh                          update the package lists once
 #   pkg_install required|optional NAME   install by generic name; optional ones may be missing
 #   compose ARGS                         docker compose (v2 plugin) or docker-compose, whichever exists

@@ -1,6 +1,6 @@
 """lanpulse: work out what unnamed devices probably are, from what they say about themselves.
 
-Runs on the lanpulse monitoring machine (as root, from netcheck.py). Clues, best first:
+Runs on the lanpulse machine (as root, from netcheck.py). Clues, best first:
   - mDNS / Bonjour announcements (avahi-browse): Fire TV "kitchen", Chromecast "Living room", printers, AirPlay
   - UPnP / SSDP descriptions: friendly name, maker and model (Roku TVs, smart TVs, media servers)
   - the security certificate on its web ports (443/8443): Blink Sync Modules, Ring and others name
@@ -226,7 +226,7 @@ PRESENCE_HOURS = 14 * 24   # online pattern: remember which hours each device wa
 
 def presence(devs, state, now):
     """{mac: (clue, cand or None)} from when each device is online: always on, comes and goes daily, or rarely seen.
-    Counts hours the lanpulse monitoring machine itself was running, so a lanpulse monitoring machine that was switched off doesn't make devices look absent."""
+    Counts hours the lanpulse machine itself was running, so a lanpulse machine that was switched off doesn't make devices look absent."""
     pr = state.setdefault("presence", {"box": [], "dev": {}})
     hour, cut = int(now // 3600), int(now // 3600) - PRESENCE_HOURS
     if hour not in pr["box"]:
@@ -611,7 +611,7 @@ def netbios_name(ip):
 
 
 def probe(ip):
-    """Everything the lanpulse monitoring machine can ask a device directly. A few seconds each; cached for a week per device."""
+    """Everything the lanpulse machine can ask a device directly. A few seconds each; cached for a week per device."""
     return {"cert": cert_scan(ip), "http": http_info(ip), "snmp": snmp_descr(ip), "netbios": netbios_name(ip)}
 
 

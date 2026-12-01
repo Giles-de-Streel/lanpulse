@@ -1,7 +1,7 @@
 # Architecture
 
 ```
-┌──────────────────────────── lanpulse monitoring machine (/opt/monitor) ────────────────────────────┐
+┌──────────────────────────── lanpulse machine (/opt/monitor) ────────────────────────────┐
 │                                                                                         │
 │  Uptime Kuma :3001 ── checks every 60 s, alerts (ntfy), public status page "dashboard"  │
 │        │ status-page API (no login)                                                     │
@@ -22,7 +22,7 @@
 
 - **Proven tools under a thin layer.** Uptime Kuma does the checking and alerting. lanpulse adds the friendly view, portability and publishing. You can still use each tool directly.
 - **One data contract.** Everything goes through `lanpulse.snapshot/1`. The dashboard doesn't know about Kuma, and the collector doesn't know about the dashboard.
-- **Local first.** No account, cloud or internet is needed for the lanpulse monitoring machine to work. Cloud publishing is opt-in, per publisher.
+- **Local first.** No account, cloud or internet is needed for the lanpulse machine to work. Cloud publishing is opt-in, per publisher.
 - **No build steps.** The dashboard is plain ES modules and CSS. The collector is one stdlib-only Python file. Both are easy to read and change.
 - **Config as files.** Monitors live in CSVs (`kuma-apply.sh`), settings in `/opt/monitor/lanpulse.env` and `.env`. Secrets never go in git.
 
@@ -56,11 +56,11 @@ PROVIDERS.mything = {
 };
 ```
 
-## lanpulse monitoring machine scripts
+## lanpulse machine scripts
 
 | Script | Purpose |
 |---|---|
-| `setup.sh` | install or upgrade the whole lanpulse monitoring machine (safe to re-run) |
+| `setup.sh` | install or upgrade the whole lanpulse machine (safe to re-run) |
 | `kuma-apply.sh [--prune] site.csv` | CSV → Uptime Kuma monitors (matched by name, history kept) |
 | `kuma-export.sh` | Uptime Kuma → CSV |
 | `kuma-statuspage.sh "Title"` | public status page from monitor groups (the collector's input) |
@@ -68,7 +68,7 @@ PROVIDERS.mything = {
 | `kiosk-setup.sh [user] [url]` | auto-login wall screen |
 | `backup.sh` | nightly data tarball (cron) |
 
-## The lanpulse monitoring machine API (`/api`, collector)
+## The lanpulse machine API (`/api`, collector)
 
 Caddy passes `/api/*` to the collector and refuses it from outside private addresses. "Admin" means
 signed in with the administrator password (an HttpOnly session cookie).
@@ -77,13 +77,13 @@ signed in with the administrator password (an HttpOnly session cookie).
 |---|---|---|
 | `GET /api/session` | anyone | is an admin password set, is this browser signed in |
 | `POST /api/admin/setup`, `/api/login`, `/api/logout`, `/api/admin/password` | anyone / admin | create the password, sign in and out, change it |
-| `GET /api/settings`, `POST /api/router` | admin | lanpulse monitoring machine settings and the router login (`config/settings.json`, never served) |
+| `GET /api/settings`, `POST /api/router` | admin | lanpulse machine settings and the router login (`config/settings.json`, never served) |
 | `GET`/`POST /api/network` | admin | this network: rename, device list, forget, confirm/reject, Wi-Fi scan and join |
 | `POST /api/device/name` | admin | name a device found on the network |
 | `GET`/`POST /api/alerts` | admin | the Alerts page: on/off per watched device and check, new-device alerts, watch / stop watching |
 | `POST /api/alerts/test` | admin | send a test push to each ntfy topic |
 | `GET /api/tools`, `POST /api/tools/run\|poll\|stop` | anyone on the LAN | the Tools page |
-| `POST /api/display` | the lanpulse monitoring machine's own screen, or admin | sleep the lanpulse monitoring machine's display until a key is pressed (backlight to 0; `xset dpms` without one) |
+| `POST /api/display` | the lanpulse machine's own screen, or admin | sleep the lanpulse machine's display until a key is pressed (backlight to 0; `xset dpms` without one) |
 
 ## Changes the host carries out
 

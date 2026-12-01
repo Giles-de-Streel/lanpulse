@@ -445,7 +445,7 @@ body.kiosk.paused main { outline: 4px solid var(--pending); outline-offset: 6px;
 .guess { font-style: italic; }
 .reported { opacity: .85; }
 .name-key { margin-top: -.3rem; }
-/* lanpulse monitoring machine name and addresses: centred in the header (brand | machine IPs | controls) */
+/* lanpulse machine name and addresses: centred in the header (brand | machine IPs | controls) */
 @media (min-width: 901px) {
   header:has(#box-ips:not([hidden])) { display: grid; grid-template-columns: 1fr auto 1fr; }
   header:has(#box-ips:not([hidden])) .right { justify-self: end; }

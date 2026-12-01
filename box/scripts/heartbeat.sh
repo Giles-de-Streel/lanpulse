@@ -1,6 +1,6 @@
 #!/bin/bash
 # "Still alive" ping for an outside dead-man's-switch service (healthchecks.io, Uptime Kuma push
-# monitor elsewhere, ...), so you hear about it when the whole lanpulse monitoring machine goes quiet: dead, frozen, unplugged
+# monitor elsewhere, ...), so you hear about it when the whole lanpulse machine goes quiet: dead, frozen, unplugged
 # or offline. Set LANPULSE_HEARTBEAT_URL in lanpulse.env; a systemd timer runs this every 5 minutes.
 # It pings only while the dashboard data is fresh, so a stopped collector also counts as "quiet".
 # healthchecks.io URLs get /fail instead, which alerts straight away rather than after the grace time.

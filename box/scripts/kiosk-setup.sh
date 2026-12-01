@@ -1,5 +1,5 @@
 #!/bin/bash
-# Turn the lanpulse monitoring machine's screen into a volunteer dashboard. Tested on Linux Mint Xfce (LightDM); also handles
+# Turn the lanpulse machine's screen into a volunteer dashboard. Tested on Linux Mint Xfce (LightDM); also handles
 # GDM (GNOME) and SDDM (KDE) auto-login, and Firefox or Chromium/Chrome as the browser.
 #   sudo kiosk-setup.sh [user] [url]
 # Defaults: user "monitor", url http://localhost:8080/?kiosk (lanpulse dashboard)
@@ -103,7 +103,7 @@ for kw in kwriteconfig6 kwriteconfig5; do
   command -v \$kw >/dev/null && { \$kw --file kscreenlockerrc --group Daemon --key Autolock false; \$kw --file kscreenlockerrc --group Daemon --key LockOnResume false; break; }
 done
 [ -z "\${WAYLAND_DISPLAY:-}" ] && { pgrep -u "\$USER" -x unclutter >/dev/null || (command -v unclutter >/dev/null && unclutter -idle 3 -root &); }
-# wait for the dashboard to answer (it starts with the lanpulse monitoring machine)
+# wait for the dashboard to answer (it starts with the lanpulse machine)
 for i in \$(seq 1 60); do curl -s -o /dev/null "\$URL" && break; sleep 3; done
 # Firefox if installed (a snap Firefox can't use a hidden profile folder), else Chromium / Chrome
 PROFILE="\$HOME/.kiosk-firefox"
@@ -230,7 +230,7 @@ elif [ "$PKG_MGR" = dnf ]; then
     systemctl enable --now dnf-automatic-install.timer >/dev/null 2>&1 && echo "   dnf-automatic enabled"
   fi
 else
-  echo "   not set up on this distro: keep the lanpulse monitoring machine updated by hand"
+  echo "   not set up on this distro: keep the lanpulse machine updated by hand"
 fi
 
 echo "== done. Reboot to start the dashboard: sudo reboot"

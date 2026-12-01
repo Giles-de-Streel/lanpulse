@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-lanpulse netcheck: network health checks that need the lanpulse monitoring machine itself (root + host tools).
+lanpulse netcheck: network health checks that need the lanpulse machine itself (root + host tools).
 Runs on the host every 10 minutes (systemd timer from setup.sh) and writes
 /opt/monitor/data/netcheck.json; the collector's "netcheck" source shows it on the dashboard.
 
@@ -11,12 +11,12 @@ Checks (each can be turned off in /opt/monitor/lanpulse.env, NETCHECK_<NAME>=0):
   loss     packet loss + jitter         ping (gateway and internet)
   dns      DNS response time            dig
   publicip public IP + changes          https://api.ipify.org (the only outside call; NETCHECK_PUBLICIP=0 to skip)
-  airspace Wi-Fi survey with the lanpulse monitoring machine's spare radio: own APs, channels, congestion, impostors (iw)
+  airspace Wi-Fi survey with the lanpulse machine's spare radio: own APs, channels, congestion, impostors (iw)
   devices  devices seen by NetAlertX: online, new, unidentified
 
 Status values: up (fine), warn (needs a look), down (broken), unknown (couldn't tell).
 
-The lanpulse monitoring machine can move between networks: each run first asks netswitch.py which network it is on, and
+The lanpulse machine can move between networks: each run first asks netswitch.py which network it is on, and
 everything learned (public IP, access points, speed "normal", which devices are new) is kept per
 network, so a new site starts fresh instead of raising false alarms.
 Standard library only; usage:  sudo python3 netcheck.py [--print]
@@ -150,7 +150,7 @@ def check_nat(gw, upnp):
         return result("nat", "Router layout (NAT)", "unknown", "Traceroute got no replies", hops=hops)
     # private hops answering at LAN speed (< 3 ms) are routers on the premises
     # On-site routers: the run of private hops from hop 1 that answer about as fast as the first
-    # router does (within 3 ms of it), so a Wi-Fi-connected lanpulse monitoring machine doesn't skew the result.
+    # router does (within 3 ms of it), so a Wi-Fi-connected lanpulse machine doesn't skew the result.
     base = seen[0]["ms"] or 0
     onsite = []
     for h in seen:
@@ -403,7 +403,7 @@ def scan_wifi(dev):
 
 
 def radio_bands(dev):
-    """Bands this lanpulse monitoring machine's Wi-Fi adapter can hear ('2.4', '5', '6'), from iw's frequency list."""
+    """Bands the lanpulse machine's Wi-Fi adapter can hear ('2.4', '5', '6'), from iw's frequency list."""
     _, out = run(["iw", "phy"], timeout=10)
     bands = set()
     for f, flags in re.findall(r"\*\s+(\d+)(?:\.\d+)? MHz \[\d+\](.*)", out):
@@ -474,7 +474,7 @@ def ssid_summary(nets):
 def check_airspace(state):
     dev = wifi_iface()
     if not dev:
-        return result("airspace", "Wi-Fi airspace", "unknown", "No Wi-Fi adapter on this lanpulse monitoring machine"), None
+        return result("airspace", "Wi-Fi airspace", "unknown", "No Wi-Fi adapter on the lanpulse machine"), None
     nets, err = scan_wifi(dev)
     if nets is None:
         return result("airspace", "Wi-Fi airspace", "unknown", f"Scan failed: {err}"), None
@@ -565,17 +565,17 @@ def check_airspace(state):
     # 6 GHz
     hear = radio_bands(dev)
     if "6" not in hear:
-        notes.append("this lanpulse monitoring machine's Wi-Fi adapter can't hear 6 GHz, so 6 GHz networks won't appear")
+        notes.append("the lanpulse machine's Wi-Fi adapter can't hear 6 GHz, so 6 GHz networks won't appear")
     weak_here = [n for n in mine if not n.get("own_hidden") and (n["signal_dbm"] or 0) < -75]
     if weak_here and wifi_iface() and len(weak_here) == len([m for m in mine if not m.get("own_hidden")]):
-        notes.append("your Wi-Fi is weak where this lanpulse monitoring machine sits")
+        notes.append("your Wi-Fi is weak where the lanpulse machine sits")
     mine = [n for n in mine if not n.get("own_hidden")]
     bands = sorted({n["band"] for n in mine})
     if not own:
         summ = f"{len(nets)} access points heard. Set NETCHECK_OWN_SSIDS to analyse your own network"
         st = "up"
     elif not mine:
-        summ, st = f"None of your networks ({', '.join(own)}) are visible from this lanpulse monitoring machine", "warn"
+        summ, st = f"None of your networks ({', '.join(own)}) are visible from the lanpulse machine", "warn"
     else:
         summ = (f"{len(mine)} of your access points ({'/'.join(bands)} GHz), {len(neighbours)} neighbouring"
                 + (". " + "; ".join(problems) if problems else ". No interference spotted")
@@ -604,7 +604,7 @@ def check_speed():
         return result("speed", "Internet speed", "unknown", f"Couldn't read Speedtest Tracker: {e}"), None
     periods = (NETWORK or {}).get("periods") or []
     def here(created):
-        """Was this test run while the lanpulse monitoring machine was on the current network? (times are UTC, no zone)"""
+        """Was this test run while the lanpulse machine was on the current network? (times are UTC, no zone)"""
         if not periods:
             return True
         try:
@@ -702,8 +702,8 @@ def check_devices(state):
             return datetime.datetime.fromisoformat(str(s)[:19]).replace(tzinfo=datetime.timezone.utc).timestamp()
         except (TypeError, ValueError):
             return None
-    # Only devices of the network the lanpulse monitoring machine is on now: last seen at an address in its subnet, during
-    # a time the lanpulse monitoring machine was on it (another site using the same 192.168.1.x range doesn't count).
+    # Only devices of the network the lanpulse machine is on now: last seen at an address in its subnet, during
+    # a time the lanpulse machine was on it (another site using the same 192.168.1.x range doesn't count).
     net = NETWORK or {}
     subnet = None
     try:
@@ -735,7 +735,7 @@ def check_devices(state):
                      "first_seen": first, "last_seen": last, "online": bool(present),
                      "new": bool(t and t > sweep_end and now - t < 86400),
                      "random_mac": rnd, "ssid": ssid or None})
-    # the lanpulse monitoring machine's own adapters are never "new" or "unidentified"
+    # the lanpulse machine's own adapters are never "new" or "unidentified"
     own = set()
     for dev in os.listdir("/sys/class/net"):
         try:
@@ -774,7 +774,7 @@ HINTS = {
            "so there is only one router.",
     "upnp": "Check you recognise the devices listed. If nothing needs to be reachable from the internet, "
             "turn off UPnP in the router's settings.",
-    "loss-gw": "Restart the router. If the lanpulse monitoring machine is on Wi-Fi, a cable gives a fairer reading.",
+    "loss-gw": "Restart the router. If the lanpulse machine is on Wi-Fi, a cable gives a fairer reading.",
     "loss-net": "Usually the internet provider. Restart the modem/router; if it continues, contact the provider.",
     "dns": "Restart the router. If it keeps happening, set the router's DNS to 1.1.1.1 or 9.9.9.9.",
     "airspace": "Change the Wi-Fi channel in the router's settings (or set it to automatic). "
@@ -796,8 +796,8 @@ def _ntp_ts(b):
 
 
 def ntp_query(host, timeout=2.0):
-    """One SNTP request. Returns (offset_s, round_trip_s, stratum): how far this lanpulse monitoring machine's clock is
-    from the server (positive = the lanpulse monitoring machine is behind)."""
+    """One SNTP request. Returns (offset_s, round_trip_s, stratum): how far the lanpulse machine's clock is
+    from the server (positive = the lanpulse machine is behind)."""
     import socket
     addr = socket.getaddrinfo(host, 123, 0, socket.SOCK_DGRAM)[0]
     with socket.socket(addr[0], socket.SOCK_DGRAM) as s:
@@ -816,7 +816,7 @@ def ntp_query(host, timeout=2.0):
 
 
 def box_addresses():
-    """The lanpulse monitoring machine's own name and IPv4 addresses, main connection (default route) first."""
+    """The lanpulse machine's own name and IPv4 addresses, main connection (default route) first."""
     import socket
     try:
         addrs = json.loads(subprocess.run(["ip", "-j", "-4", "addr", "show", "up"], capture_output=True,
@@ -845,7 +845,7 @@ def box_addresses():
 
 
 def time_sources():
-    """Compare this lanpulse monitoring machine's clock with a few free public NTP servers (NETCHECK_NTP_SERVERS)."""
+    """Compare the lanpulse machine's clock with a few free public NTP servers (NETCHECK_NTP_SERVERS)."""
     hosts = [h.strip() for h in env("NETCHECK_NTP_SERVERS",
              "time.cloudflare.com,time.google.com,pool.ntp.org,time.nist.gov,time.windows.com").split(",") if h.strip()]
     out = []
@@ -930,7 +930,7 @@ def main():
               "extras": extras,
               "network": {"id": NETWORK["id"], "name": NETWORK["name"]} if NETWORK else None}
     if iface_kind(dev) == "Wi-Fi":
-        report["note"] = "The lanpulse monitoring machine is on Wi-Fi; plug it into the router for reliable results"
+        report["note"] = "The lanpulse machine is on Wi-Fi; plug it into the router for reliable results"
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     for path, data, mode in ((OUT, report, 0o644), (STATE, state, 0o600)):
         tmp = path + ".tmp"

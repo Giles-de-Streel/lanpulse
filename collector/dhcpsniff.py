@@ -9,7 +9,7 @@ Over IPv6, DHCPv6 requests (Windows, Macs, Linux; not Android) add a name (optio
 (option 16, e.g. "MSFT 5.0") and a DUID (option 1): an ID that stays the same when a laptop or phone
 changes its private Wi-Fi address, so identify.py can say "same device as ..." for a "new" address.
 
-Runs on the lanpulse monitoring machine as root (systemd lanpulse-dhcpsniff.service). It only listens: nothing is sent.
+Runs on the lanpulse machine as root (systemd lanpulse-dhcpsniff.service). It only listens: nothing is sent.
 Writes $APP/config/dhcp-seen.json: {mac: {"t", "host", "vendor", "params", "ip", "duid", "v6host", "v6vendor"}}.
 """
 import json, os, select, socket, struct, sys, time
@@ -62,7 +62,7 @@ def parse(frame):
     if len(bootp) < 240 or bootp[0] != 1 or bootp[236:240] != b"\x63\x82\x53\x63":
         return None
     mac = ":".join(f"{b:02x}" for b in bootp[28:34])
-    if mac == "de:ad:c0:de:ca:fe":                    # nmap's test request (the lanpulse monitoring machine's own rogue-DHCP check)
+    if mac == "de:ad:c0:de:ca:fe":                    # nmap's test request (the lanpulse machine's own rogue-DHCP check)
         return None
     opts, i = {}, 240
     while i < len(bootp):

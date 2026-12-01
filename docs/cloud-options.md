@@ -1,26 +1,26 @@
 # Cloud options
 
-By default lanpulse is **local only**: the snapshot is written to the lanpulse monitoring machine and served at `http://<machine>:8080`. To see status away from the site, choose one of these.
+By default lanpulse is **local only**: the snapshot is written to the lanpulse machine and served at `http://<machine>:8080`. To see status away from the site, choose one of these.
 
 | Option | Cost | Setup | Privacy | Freshness |
 |---|---|---|---|---|
-| **A. Private tunnel to the lanpulse monitoring machine** (Tailscale, WireGuard) | free | install on the lanpulse monitoring machine + phone | private | live |
+| **A. Private tunnel to the lanpulse machine** (Tailscale, WireGuard) | free | install on the lanpulse machine + phone | private | live |
 | **B. GitHub Gist publisher** | free | token + gist | unlisted (anyone with the URL can read) | ~1-5 min (CDN cache) |
 | **C. HTTP publisher** (S3/R2/GCS, WebDAV/Nextcloud, own server) | free to cheap | bucket or share | as private as the endpoint | live |
 | **D. Public HTTPS tunnel** (Cloudflare Tunnel) | free | domain on Cloudflare | add Cloudflare Access to keep it private | live |
 
-A GitHub Pages copy of the dashboard can read B, C or D. An `https://` page can't read a plain `http://` lanpulse monitoring machine (browsers block mixed content). For A, use the lanpulse monitoring machine's own dashboard over the tunnel.
+A GitHub Pages copy of the dashboard can read B, C or D. An `https://` page can't read a plain `http://` lanpulse machine (browsers block mixed content). For A, use the lanpulse machine's own dashboard over the tunnel.
 
 ## A. Private tunnel (simplest, nothing published)
 
-Install [Tailscale](https://tailscale.com) on the lanpulse monitoring machine (`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`) and on your phone or laptop. Then open `http://<box-tailscale-name>:8080` from anywhere.
+Install [Tailscale](https://tailscale.com) on the lanpulse machine (`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`) and on your phone or laptop. Then open `http://<box-tailscale-name>:8080` from anywhere.
 For an HTTPS address that GitHub Pages can read, run `sudo tailscale serve --bg 8080`.
 
 ## B. GitHub Gist
 
 1. Create a secret gist containing a file named `snapshot.json` (any content), and note its ID.
 2. Create a fine-grained or classic token with only the **gist** scope.
-3. On the lanpulse monitoring machine, edit `/opt/monitor/lanpulse.env`:
+3. On the lanpulse machine, edit `/opt/monitor/lanpulse.env`:
    ```
    LANPULSE_PUBLISHERS=gist
    GIST_ID=<id>
@@ -44,7 +44,7 @@ The dashboard reads it back with ⚙ → Snapshot URL. Add an Authorization head
 
 ## D. Cloudflare Tunnel
 
-`cloudflared tunnel --url http://localhost:8080` gives an HTTPS address for the lanpulse monitoring machine's dashboard and snapshot (`/data/snapshot.json` already sends `Access-Control-Allow-Origin: *`). Put Cloudflare Access in front if the status shouldn't be public.
+`cloudflared tunnel --url http://localhost:8080` gives an HTTPS address for the lanpulse machine's dashboard and snapshot (`/data/snapshot.json` already sends `Access-Control-Allow-Origin: *`). Put Cloudflare Access in front if the status shouldn't be public.
 
 ## Planned
 

@@ -1,10 +1,10 @@
-"""lanpulse: the lanpulse monitoring machine's own health, shown in the "lanpulse monitoring machine" group.
+"""lanpulse: the lanpulse machine's own health, shown in the "lanpulse machine" group.
 
-  - Power: on a laptop, mains power dropping means the site's power is out (the battery keeps the lanpulse monitoring machine
+  - Power: on a laptop, mains power dropping means the site's power is out (the battery keeps the lanpulse machine
     running). Shown red with how long and how much battery is left; afterwards the tile says when the
     last outage was. Desktops without a battery get no power tile.
   - Disk: amber above 85% full, red above 95%.
-Runs inside the collector container: /sys is visible read-only there, and /data is the lanpulse monitoring machine's disk.
+Runs inside the collector container: /sys is visible read-only there, and /data is the lanpulse machine's disk.
 """
 import json, os, time
 
@@ -61,11 +61,11 @@ def items():
         if not p["mains"]:
             st.setdefault("since", now)
             left = f", about {_mins(b['left_h'] * 3600)} left" if b.get("left_h") else ""
-            low = " The lanpulse monitoring machine will shut down when the battery runs out." if (b["pct"] or 100) <= 20 else ""
+            low = " The lanpulse machine will shut down when the battery runs out." if (b["pct"] or 100) <= 20 else ""
             msg = f"Power cut? Running on battery since {_hm(st['since'])} ({_mins(now - st['since'])}): {pct}{left}.{low}"
             out.append({"id": "box-power", "name": "Power", "kind": "box", "status": "down", "note": msg, "message": msg,
-                        "hint": "Check the site's power and the circuit the lanpulse monitoring machine is plugged into. If only this socket "
-                                "is off, plug the lanpulse monitoring machine into another one."})
+                        "hint": "Check the site's power and the circuit the lanpulse machine is plugged into. If only this socket "
+                                "is off, plug the lanpulse machine into another one."})
         else:
             if st.get("since"):
                 st["last"] = {"start": st.pop("since"), "end": now}

@@ -10,6 +10,6 @@ Wi-Fi,Hall access point,ping,192.168.1.2,
 Office,Printer,port,192.168.1.50:9100,Raw print port
 Office,File server,port,192.168.1.10:445,Windows file sharing
 Building,Thermostat,ping,192.168.1.70,
-lanpulse monitoring machine,lanpulse dashboard,http,http://host.docker.internal:8080,
-lanpulse monitoring machine,NetAlertX (device finder),http,http://host.docker.internal:20211,
-lanpulse monitoring machine,Speedtest Tracker,http,http://host.docker.internal:8765,
+lanpulse machine,lanpulse dashboard,http,http://host.docker.internal:8080,
+lanpulse machine,NetAlertX (device finder),http,http://host.docker.internal:20211,
+lanpulse machine,Speedtest Tracker,http,http://host.docker.internal:8765,

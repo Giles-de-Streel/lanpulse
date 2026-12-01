@@ -1,11 +1,11 @@
-# Moving the lanpulse monitoring machine between networks
+# Moving the lanpulse machine between networks
 
-The lanpulse monitoring machine is meant to travel: set it up at home, then take it to an office, a church or a friend's house.
+The lanpulse machine is meant to travel: set it up at home, then take it to an office, a church or a friend's house.
 Plug it in (or join Wi-Fi from the admin view) and it adapts by itself. Nothing needs typing at a console.
 
 ## How it decides which network it is on
 
-The lanpulse monitoring machine never assumes it's on a network it knows, including the one it was set up on.
+The lanpulse machine never assumes it's on a network it knows, including the one it was set up on.
 Whenever the connection changes (and after a restart), `collector/netswitch.py` gathers evidence:
 
 | Evidence | Points | Notes |
@@ -23,26 +23,26 @@ Whenever the connection changes (and after a restart), `collector/netswitch.py` 
 - **Recognised** = 60+ points **and** at least one hardware item. A Wi-Fi name or address range alone
   never counts ("NETGEAR" on 192.168.1.x is everywhere). A different Wi-Fi name with no matching
   hardware rules a network out.
-- **Maybe** (30–59): the lanpulse monitoring machine treats it as a **new** network (starter list, no router login from the
+- **Maybe** (30–59): the lanpulse machine treats it as a **new** network (starter list, no router login from the
   other network) and the admin view asks *"Is this <name>?"*. It keeps looking every 15 minutes and
   settles the question by itself if the evidence becomes strong.
 - Otherwise it's a **new** network.
 
-Every network keeps a fingerprint of all of this (with first/last seen times) that grows while the lanpulse monitoring machine
-is there, so recognition gets surer over time. The admin view shows why the lanpulse monitoring machine decided what it did.
+Every network keeps a fingerprint of all of this (with first/last seen times) that grows while the lanpulse machine
+is there, so recognition gets surer over time. The admin view shows why the lanpulse machine decided what it did.
 
-On a lanpulse monitoring machine set up before this existed, the old settings (monitors, router login, learned Wi-Fi access
+On a lanpulse machine set up before this existed, the old settings (monitors, router login, learned Wi-Fi access
 points, NetAlertX's device list including the router's MAC) become a known network called
 "Previous setup" (or the status page title). It's used only if the evidence matches, like any other.
 
 ## What changes with the network
 
-1. **Device discovery** (NetAlertX `SCAN_SUBNETS`) points at every subnet the lanpulse monitoring machine is on now (big networks capped to a /22).
+1. **Device discovery** (NetAlertX `SCAN_SUBNETS`) points at every subnet the lanpulse machine is on now (big networks capped to a /22).
 2. **Device list:** each network has its own list in Uptime Kuma (monitors tagged
    `lanpulse-network=<id>`). Other networks' monitors are **paused, not deleted**, so their history is kept.
-   A new network gets a starter list (router, internet, name lookups). The lanpulse monitoring machine's own services (dashboard, NetAlertX, Speedtest Tracker) are checked on every network: they're added by themselves, belong to the lanpulse monitoring machine rather than a network, and can't be removed or duplicated by a network's list.
+   A new network gets a starter list (router, internet, name lookups). The lanpulse machine's own services (dashboard, NetAlertX, Speedtest Tracker) are checked on every network: they're added by themselves, belong to the lanpulse machine rather than a network, and can't be removed or duplicated by a network's list.
 3. **Dashboard title** = the network's name.
-4. **Speed test straight away:** on arriving at a network (new or returning) the lanpulse monitoring machine runs a speed test
+4. **Speed test straight away:** on arriving at a network (new or returning) the lanpulse machine runs a speed test
    instead of waiting up to 4 hours for the schedule, unless one already ran during this visit. A test uses
    about 1 GB: set `NETCHECK_SPEED_ON_ARRIVAL=0` in `/opt/monitor/lanpulse.env` on metered connections.
 5. **Baselines** (public IP, Wi-Fi access points, normal speed, which devices are new) are per network.
@@ -60,16 +60,16 @@ In the admin view's "This network" card:
   change, restart, or within 10 minutes) treats the network as never seen. Uptime Kuma's database is
   backed up before every change (`uptime-kuma/kuma.db.bak-*`, newest 10 kept).
 
-## Finding the lanpulse monitoring machine
+## Finding the lanpulse machine
 
-The lanpulse monitoring machine gets whatever address the new network's DHCP hands out. `setup.sh` names it `lanpulse` and
+The lanpulse machine gets whatever address the new network's DHCP hands out. `setup.sh` names it `lanpulse` and
 runs mDNS (Avahi), so from a phone or PC on the same network open:
 
     http://lanpulse.local:8080
 
-`lanpulse.local` answers with the lanpulse monitoring machine's IPv4 address only (Avahi `use-ipv6=no` and `publish-aaaa-on-ipv4=no`, and not on Docker's internal bridges). Internet providers
+`lanpulse.local` answers with the lanpulse machine's IPv4 address only (Avahi `use-ipv6=no` and `publish-aaaa-on-ipv4=no`, and not on Docker's internal bridges). Internet providers
 that hand out public IPv6 addresses (5G home internet often does) would otherwise make the browser
-treat the dashboard as a public site and block its own files, and the lanpulse monitoring machine refuses `/api` from public
+treat the dashboard as a public site and block its own files, and the lanpulse machine refuses `/api` from public
 addresses.
 
 To keep the existing hostname, run setup with `LANPULSE_HOSTNAME= sudo -E box/setup.sh`, or pick
@@ -80,8 +80,8 @@ another name with `LANPULSE_HOSTNAME=mybox`.
 - **Rename** the network (this becomes the dashboard title there).
 - **Devices to watch:** add devices NetAlertX found, copy another network's list, paste a CSV
   (`group,name,type,target,description`), or edit lines by hand. Saving restarts Uptime Kuma (about half a minute).
-- **Join Wi-Fi** for when there's no cable. The password goes straight to NetworkManager on the lanpulse monitoring machine.
-- **Other networks this lanpulse monitoring machine knows:** when it was last there, and how many devices are on its list.
+- **Join Wi-Fi** for when there's no cable. The password goes straight to NetworkManager on the lanpulse machine.
+- **Other networks the lanpulse machine knows:** when it was last there, and how many devices are on its list.
   **Forget** removes a network and its device list.
 
 How it works: the dashboard calls the collector's settings API (administrator sign-in required). The
@@ -98,18 +98,18 @@ collector container itself can't use NetworkManager or restart Uptime Kuma.
 | `/opt/monitor/config/settings.json` | `routers.<id>`: per-network router logins (write-only from the dashboard) |
 | `/opt/monitor/data/network.json` | the current network, without MAC addresses or passwords (served to the dashboard) |
 
-`sudo /opt/monitor/collector/netswitch.py --print` shows which network the lanpulse monitoring machine thinks it is on.
+`sudo /opt/monitor/collector/netswitch.py --print` shows which network the lanpulse machine thinks it is on.
 `journalctl -u lanpulse-network -u lanpulse-requests` shows what it did.
 
 ## Command-line tools still work
 
 `kuma-apply.sh` and `kuma-export.sh` work on the current network's list only: applying with `--prune`
 no longer deletes other networks' devices. Monitors you add in Uptime Kuma's own web page belong to
-the network the lanpulse monitoring machine is on when you add them.
+the network the lanpulse machine is on when you add them.
 
 ## Limits
 
 - A replaced router is usually still recognised from the access points, devices and Wi-Fi name. If not, answer "Yes" to the question, or copy the old list across.
-- Pausing a monitor by hand in Uptime Kuma is undone when the lanpulse monitoring machine leaves the network and comes back.
+- Pausing a monitor by hand in Uptime Kuma is undone when the lanpulse machine leaves the network and comes back.
 - Speed tests from Speedtest Tracker are shared, but "normal" is worked out only from tests run while
-  the lanpulse monitoring machine was on the current network.
+  the lanpulse machine was on the current network.
