@@ -326,15 +326,17 @@ body.kiosk .qbtn { font-size: .95rem; padding: .45rem 1rem; }
 /* clock to the right of the quick links */
 .quick { align-items: center; }
 .clock { margin-left: auto; text-align: right; line-height: 1.3; min-width: 0; }
-.ctime b { font-size: 1.35rem; font-variant-numeric: tabular-nums; margin-right: .5rem; }
-.ctime span { color: var(--muted); font-size: .95rem; }
-.csync { font-size: .85rem; color: var(--muted); }
-.csync, .cbox { font-size: .85rem; color: var(--muted); }
-.cbox { margin-top: .2rem; }
-.cbox b { color: var(--text); font-variant-numeric: tabular-nums; }
-:is(.csync, .cbox).ok .cstate::before { content: "✓ "; color: var(--up); }
-:is(.csync, .cbox).warn .cstate { color: var(--pending); font-weight: 600; }
-:is(.csync, .cbox).bad .cstate { color: var(--down); font-weight: 600; }
+/* three clocks (your device / lanpulse machine / internet) in aligned columns: label | time | vs internet */
+.cdate { color: var(--muted); font-size: .9rem; }
+.cgrid { display: inline-grid; grid-template-columns: auto auto auto; column-gap: .7rem; row-gap: .05rem; align-items: baseline; text-align: left; }
+.crow { display: contents; }
+.crow[hidden] { display: none; }
+.clabel { font-size: .85rem; color: var(--muted); }
+.ct { font-size: 1.2rem; font-variant-numeric: tabular-nums; text-align: right; color: var(--text); }
+.crow .cstate { font-size: .85rem; color: var(--muted); }
+.crow.ok .cstate::before { content: "✓ "; color: var(--up); }
+.crow.warn .cstate { color: var(--pending); font-weight: 600; }
+.crow.bad .cstate { color: var(--down); font-weight: 600; }
 .cntp { font-size: .78rem; color: var(--muted); }
 .cntp .ok { color: var(--text); }
 .cntp .bad { color: var(--down); }
@@ -343,9 +345,9 @@ body.kiosk .qbtn { font-size: .95rem; padding: .45rem 1rem; }
 body.k-mini .cntp { display: none; }
 /* clock sits on the right of the status banner */
 .banner .clock { margin-left: auto; align-self: center; padding-left: 1rem; }
-.banner .ctime b { font-size: 1.5rem; }
+.banner .ct { font-size: 1.3rem; }
 @media (max-width: 900px) { .banner { flex-wrap: wrap; } .banner .clock { padding-left: 0; } }
-body.k-mini .banner .csync, body.k-mini .banner .cbox { display: none; }
+body.k-mini .banner .crow .cstate { display: none; }
 
 /* this network (admin view) */
 .net-card { grid-column: 1 / -1; }

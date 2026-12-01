@@ -128,21 +128,39 @@ function vsInternet(off) {
   return { cls: a < 2 ? "ok" : a < 30 ? "warn" : "bad",
            text: a < 2 ? "matches internet time" : `${a < 90 ? `${Math.round(a)} s` : fmtDur(a)} ${off > 0 ? "behind" : "ahead of"} internet time` };
 }
+// The lanpulse machine's name for labels: its hostname, unless that is just "lanpulse" (which would read "lanpulse machine lanpulse")
+const boxName = (box) => {
+  const h = (box?.hostname || "").trim();
+  return h && h.toLowerCase() !== "lanpulse" ? `“${esc(h)}”` : "";
+};
+// Three clocks in one small table so they are easy to compare: the device you're viewing on, the lanpulse
+// machine and internet time. Each row says how far it is from internet time. Offsets under 2 s are shown as
+// identical times, because the comparison can only measure to about a second.
 function renderClock(x) {
   let el = CLOCK.el;   // one element and one timer
   if (!el) {
     el = CLOCK.el = document.createElement("div");
     el.id = "clock";
     el.className = "clock";
-    el.innerHTML = `<div class="ctime"><b id="c-time"></b><span id="c-date"></span></div><div id="c-sync" class="csync"></div>
-      <div id="c-box" class="cbox" hidden></div><div id="c-ntp" class="cntp"></div>`;
+    el.innerHTML = `<div class="cdate" id="c-date"></div>
+      <div class="cgrid">
+        <div class="crow" id="c-dev"><span class="clabel" id="c-dev-label">Your device</span><b class="ct" id="c-time"></b><span class="cstate"></span></div>
+        <div class="crow" id="c-box" hidden><span class="clabel" id="c-box-label">lanpulse machine</span><b class="ct" id="c-box-time"></b><span class="cstate"></span></div>
+        <div class="crow" id="c-net" hidden><span class="clabel">Internet time</span><b class="ct" id="c-net-time"></b><span class="cstate"></span></div>
+      </div><div id="c-ntp" class="cntp"></div>`;
     $("#banner").append(el);
+    const shown = (ms) => (ms != null && Math.abs(ms) < 2000 ? 0 : ms);
     const tick = () => {
       const n = new Date();
       el.querySelector("#c-time").textContent = fmtTime(n);
       el.querySelector("#c-date").textContent = n.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
-      const bt = el.querySelector("#c-box-time");
-      if (bt && CLOCK.boxVsPc != null) bt.textContent = fmtTime(new Date(n.getTime() + CLOCK.boxVsPc));
+      // all three relative to internet time: internet = PC + pcToNet, lanpulse machine = internet - its offset
+      const net = CLOCK.pcToNet, box = CLOCK.boxToNet;
+      if (net != null) el.querySelector("#c-net-time").textContent = fmtTime(new Date(n.getTime() + shown(net)));
+      if (CLOCK.boxVsPc != null) {
+        const ms = net != null && box != null ? shown(net) - shown(box) : CLOCK.boxVsPc;
+        el.querySelector("#c-box-time").textContent = fmtTime(new Date(n.getTime() + ms));
+      }
     };
     CLOCK.tick = tick;
     tick();
@@ -151,35 +169,38 @@ function renderClock(x) {
   if (el.parentElement !== $("#banner")) $("#banner").append(el);
   const t = x.time;
   measurePcOffset().then(() => {
-    const sync = $("#c-sync"), boxEl = $("#c-box");
     const box = t?.box_offset_ms;                       // + means the lanpulse machine is behind internet time
     const fromBox = location.port === "8080" || !onPages;
-    const name = x.box?.hostname ? `“${esc(x.box.hostname)}”` : "";
+    // the wall screen: the viewing device IS the lanpulse machine, so one row covers both
+    const onBox = fromBox && /^(localhost|127\.|\[?::1\]?$)/.test(location.hostname);
+    const name = boxName(x.box);
     // internet time - PC time (ms): via the server's clock, corrected by the lanpulse machine's own NTP check when the server is the lanpulse machine
     const pcToNet = CLOCK.pcVsServer == null ? null : CLOCK.pcVsServer + (fromBox && box != null ? box : 0);
-    if (pcToNet == null) {
-      sync.className = "csync";
-      sync.textContent = "Above: the time on the device you're viewing this on";
-    } else {
-      const v = vsInternet(pcToNet / 1000);
-      sync.className = "csync " + v.cls;
-      sync.innerHTML = `Above: the time on the device you're viewing this on · <span class="cstate">${v.text}</span>`;
-    }
+    CLOCK.pcToNet = pcToNet;
+    CLOCK.boxToNet = box ?? null;
     // the lanpulse machine's own clock: the server's clock when the page comes from the lanpulse machine, else internet time minus its NTP offset
-    CLOCK.boxVsPc = fromBox && CLOCK.pcVsServer != null ? CLOCK.pcVsServer
+    CLOCK.boxVsPc = onBox ? null : fromBox && CLOCK.pcVsServer != null ? CLOCK.pcVsServer
       : pcToNet != null && box != null ? pcToNet - box : null;
-    boxEl.hidden = CLOCK.boxVsPc == null;
-    if (CLOCK.boxVsPc != null) {
-      const v = box != null ? vsInternet(box / 1000) : null;
-      boxEl.className = "cbox" + (v ? " " + v.cls : "");
-      boxEl.innerHTML = `lanpulse machine ${name} time: <b id="c-box-time"></b>${v ? ` · <span class="cstate">${v.text}</span>` : ""}`;
-      CLOCK.tick();
-    }
+    const setRow = (id, off) => {   // off: seconds behind internet time, or null when unknown
+      const row = $(id), v = off == null ? null : vsInternet(off);
+      row.className = "crow" + (v ? " " + v.cls : "");
+      row.querySelector(".cstate").textContent = v ? v.text.replace(" internet time", "") : "";
+    };
+    $("#c-dev-label").innerHTML = onBox ? `lanpulse machine ${name}` : "Your device";
+    $("#c-dev").title = onBox ? "This screen is the lanpulse machine's own screen" : "The device you're viewing this page on";
+    setRow("#c-dev", pcToNet == null ? null : pcToNet / 1000);
+    $("#c-box").hidden = CLOCK.boxVsPc == null;
+    $("#c-box-label").innerHTML = `lanpulse machine ${name}`;
+    setRow("#c-box", box == null ? null : box / 1000);
+    $("#c-net").hidden = pcToNet == null;
+    setRow("#c-net", null);
+    $("#c-net .cstate").textContent = "reference";
+    CLOCK.tick();
     const ntp = $("#c-ntp");
     if (!t?.servers?.length) { ntp.innerHTML = ""; return; }
     const okN = t.servers.filter((s) => s.ok).length;
     // just the server names; one that didn't answer is red with ✗
-    ntp.innerHTML = `<span title="Internet time servers the lanpulse machine checks its clock against (checked ${esc(ago(t.at))}${okN < t.servers.length ? `; ${t.servers.length - okN} not answering` : ""})">The lanpulse machine checks internet time with:</span> ` + t.servers.map((s) =>
+    ntp.innerHTML = `<span title="Internet time servers the lanpulse machine checks its clock against (checked ${esc(ago(t.at))}${okN < t.servers.length ? `; ${t.servers.length - okN} not answering` : ""})">Internet time from:</span> ` + t.servers.map((s) =>
       `<span class="${s.ok ? "ok" : "bad"}" title="${esc(s.ok ? `answered in ${Math.round(s.rtt_ms)} ms; lanpulse machine clock ${s.offset_ms >= 0 ? "behind" : "ahead"} by ${Math.abs(s.offset_ms)} ms; stratum ${s.stratum}` : `no answer: ${s.error || ""}`)}">${esc(s.host)}${s.ok ? "" : " ✗"}</span>`).join(" · ");
   });
 }
@@ -474,7 +495,8 @@ function renderBoxIps(box) {
   el.hidden = !ips.length;
   if (!ips.length) return;
   // middle of the header: a small label line, then the addresses large enough to read across a room
-  el.innerHTML = `<div class="bi-label">lanpulse machine <b>${esc(box.hostname || "")}</b></div><div class="bi-list">` + ips.map((x) =>
+  const name = boxName(box);
+  el.innerHTML = `<div class="bi-label">lanpulse machine ${name ? `<b>${name}</b> ` : ""}addresses</div><div class="bi-list">` + ips.map((x) =>
     `<span class="bi-ip${x.main ? " main" : ""}" title="${esc(x.dev)}${x.main ? " · main connection" : " · backup"}"><span class="mono">${esc(x.ip)}</span> ` +
     `<small>${esc(x.kind)}${ips.length > 1 && !x.main ? ", backup" : ""}</small></span>`).join("") + `</div>`;
 }
