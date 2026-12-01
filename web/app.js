@@ -186,11 +186,19 @@ function renderClock(x) {
       row.className = "crow" + (v ? " " + v.cls : "");
       row.querySelector(".cstate").textContent = v ? v.text.replace(" internet time", "") : "";
     };
-    $("#c-dev-label").innerHTML = onBox ? `lanpulse machine ${name}` : "Your device";
-    $("#c-dev").title = onBox ? "This screen is the lanpulse machine's own screen" : "The device you're viewing this page on";
+    // name the viewing device: the lanpulse machine sees its address (api/whoami) and has a name for most devices
+    const me = !onBox && CLOCK.myIp ? mergedDevices(x).find((d) => d.ip === CLOCK.myIp) : null;
+    const meName = me && (me.name || me.hint) ? devLabel(me) : CLOCK.myIp ? `<span class="mono">${esc(CLOCK.myIp)}</span>` : "";
+    $("#c-dev-label").innerHTML = onBox ? `lanpulse machine${name ? ` <span class="cname">${name}</span>` : ""}` : `Your device${meName ? ` <span class="cname">${meName}</span>` : ""}`;
+    $("#c-dev").title = onBox ? "This screen is the lanpulse machine's own screen"
+      : `The device you're viewing this page on${CLOCK.myIp ? ` (${CLOCK.myIp})` : ""}`;
+    if (fromBox && !onBox && CLOCK.myIp === undefined) {   // ask once; the next refresh shows the name
+      CLOCK.myIp = null;
+      api("api/whoami").then(([r, j]) => { if (r.ok && j.ip) { CLOCK.myIp = j.ip.replace(/^::ffff:/, ""); renderClock(x); } }).catch(() => {});
+    }
     setRow("#c-dev", pcToNet == null ? null : pcToNet / 1000);
     $("#c-box").hidden = CLOCK.boxVsPc == null;
-    $("#c-box-label").innerHTML = `lanpulse machine ${name}`;
+    $("#c-box-label").innerHTML = `lanpulse machine${name ? ` <span class="cname">${name}</span>` : ""}`;
     setRow("#c-box", box == null ? null : box / 1000);
     $("#c-net").hidden = pcToNet == null;
     setRow("#c-net", null);

@@ -1245,6 +1245,9 @@ class SettingsAPI(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/api/session":
             return self._send(200, self._session_info())
+        if path == "/api/whoami":                    # the viewing device's address, so the page can name it from the device list
+            ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or self.client_address[0]
+            return self._send(200, {"ip": ip})
         if path == "/api/network":
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})

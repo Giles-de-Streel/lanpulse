@@ -76,6 +76,7 @@ signed in with the administrator password (an HttpOnly session cookie).
 | Endpoint | Who | What |
 |---|---|---|
 | `GET /api/session` | anyone | is an admin password set, is this browser signed in |
+| `GET /api/whoami` | anyone | the viewing device's address, so the clock can name "Your device" from the device list |
 | `POST /api/admin/setup`, `/api/login`, `/api/logout`, `/api/admin/password` | anyone / admin | create the password, sign in and out, change it |
 | `GET /api/settings`, `POST /api/router` | admin | lanpulse machine settings and the router login (`config/settings.json`, never served) |
 | `GET`/`POST /api/network` | admin | this network: rename, device list, forget, confirm/reject, Wi-Fi scan and join |
