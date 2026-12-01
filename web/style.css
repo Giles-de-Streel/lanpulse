@@ -347,6 +347,7 @@ body.k-mini .cntp { display: none; }
 /* clock sits on the right of the status banner */
 .banner .clock { margin-left: auto; align-self: center; padding-left: 1rem; }
 .banner .ct { font-size: 1.3rem; }
+.banner .crow:not(:first-child) .ct { font-size: 1.05rem; font-weight: 600; }   /* lanpulse machine + internet: smaller than your own device's time */
 @media (max-width: 900px) { .banner { flex-wrap: wrap; } .banner .clock { padding-left: 0; } }
 body.k-mini .banner .crow .cstate { display: none; }
 
