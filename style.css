@@ -365,7 +365,7 @@ dialog.wide { width: min(900px, 96vw); }
 .tile-action { margin-top: .45rem; }
 input.invalid, select.invalid { border-color: var(--down) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--down) 18%, transparent); }
 
-/* devices column on the right of the tiles: the boxes stop at 3 per row, so the devices list takes the rest */
+/* devices column on the right of the tiles: the tiles stop at 3 per row, so the devices list takes the rest */
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 1.2rem; align-items: start; }
 body.has-side .layout { grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr); }
 .side { position: sticky; top: .8rem; margin-top: 1.2rem; margin-right: 1.5rem; max-height: calc(100vh - 1.6rem); display: flex; flex-direction: column;
@@ -445,7 +445,7 @@ body.kiosk.paused main { outline: 4px solid var(--pending); outline-offset: 6px;
 .guess { font-style: italic; }
 .reported { opacity: .85; }
 .name-key { margin-top: -.3rem; }
-/* monitoring box name and addresses: centred in the header (brand | box IPs | controls) */
+/* lanpulse monitoring machine name and addresses: centred in the header (brand | machine IPs | controls) */
 @media (min-width: 901px) {
   header:has(#box-ips:not([hidden])) { display: grid; grid-template-columns: 1fr auto 1fr; }
   header:has(#box-ips:not([hidden])) .right { justify-self: end; }

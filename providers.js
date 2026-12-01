@@ -10,15 +10,15 @@ async function getJSON(url, opts = {}) {
 
 export const PROVIDERS = {
   local: {
-    label: "This box (local)",
-    help: "Reads data/snapshot.json from the same box that serves this page. Use this on the monitoring box or on the local network.",
+    label: "This lanpulse monitoring machine (local)",
+    help: "Reads data/snapshot.json from the same lanpulse monitoring machine that serves this page. Use this on the lanpulse monitoring machine or on the local network.",
     fields: [],
     load: () => getJSON("data/snapshot.json"),
   },
 
   url: {
-    label: "Snapshot URL (cloud or another box)",
-    help: "Any HTTPS address that returns a snapshot: a GitHub Gist raw URL, an S3/R2/GCS public object, a WebDAV/Nextcloud share, or another lanpulse box behind HTTPS (Tailscale, Cloudflare Tunnel). An HTTPS page can't read plain http:// addresses.",
+    label: "Snapshot URL (cloud or another lanpulse monitoring machine)",
+    help: "Any HTTPS address that returns a snapshot: a GitHub Gist raw URL, an S3/R2/GCS public object, a WebDAV/Nextcloud share, or another lanpulse monitoring machine behind HTTPS (Tailscale, Cloudflare Tunnel). An HTTPS page can't read plain http:// addresses.",
     fields: [{ key: "url", label: "Snapshot URL", placeholder: "https://…/snapshot.json" },
              { key: "auth", label: "Authorization header (optional)", placeholder: "Bearer …", secret: true }],
     load: (cfg) => {
@@ -32,7 +32,7 @@ export const PROVIDERS = {
 
   demo: {
     label: "Demo data",
-    help: "Built-in sample data so you can try the dashboard without a box.",
+    help: "Built-in sample data so you can try the dashboard without a lanpulse monitoring machine.",
     fields: [],
     load: async () => {
       const s = await getJSON("demo/snapshot.json");

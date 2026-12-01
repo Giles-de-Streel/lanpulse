@@ -23,7 +23,7 @@ const paused = () => Date.now() < PAUSE.until;
 const STALE_MS = 3 * 60_000;
 
 // ---------------------------------------------------------------- settings
-// Precedence: URL parameters > saved settings > default (local when served by a box, else demo)
+// Precedence: URL parameters > saved settings > default (local when served by a lanpulse monitoring machine, else demo)
 const onPages = location.hostname.endsWith("github.io");
 function loadSettings() {
   let s = {};
@@ -108,8 +108,8 @@ function recount(groups) {
 
 // ---------------------------------------------------------------- clock (in the status banner)
 // In the status banner, on the right. // Shows this PC's own date and time, ticking, and whether it agrees with internet time.
-// Browsers can't use NTP (UDP), so the box queries public NTP servers (extras.time) and the page
-// compares the PC with the box using the server's Date header (1-second resolution, so differences
+// Browsers can't use NTP (UDP), so the lanpulse monitoring machine queries public NTP servers (extras.time) and the page
+// compares the PC with the lanpulse monitoring machine using the server's Date header (1-second resolution, so differences
 // under ~2 s count as "matches").
 const CLOCK = { pcVsServer: null, measuredAt: 0, timer: null, el: null, boxVsPc: null };
 async function measurePcOffset() {
@@ -152,10 +152,10 @@ function renderClock(x) {
   const t = x.time;
   measurePcOffset().then(() => {
     const sync = $("#c-sync"), boxEl = $("#c-box");
-    const box = t?.box_offset_ms;                       // + means the box is behind internet time
+    const box = t?.box_offset_ms;                       // + means the lanpulse monitoring machine is behind internet time
     const fromBox = location.port === "8080" || !onPages;
     const name = x.box?.hostname ? `“${esc(x.box.hostname)}”` : "";
-    // internet time - PC time (ms): via the server's clock, corrected by the box's own NTP check when the server is the box
+    // internet time - PC time (ms): via the server's clock, corrected by the lanpulse monitoring machine's own NTP check when the server is the lanpulse monitoring machine
     const pcToNet = CLOCK.pcVsServer == null ? null : CLOCK.pcVsServer + (fromBox && box != null ? box : 0);
     if (pcToNet == null) {
       sync.className = "csync";
@@ -165,22 +165,22 @@ function renderClock(x) {
       sync.className = "csync " + v.cls;
       sync.innerHTML = `Above: the time on the device you're viewing this on · <span class="cstate">${v.text}</span>`;
     }
-    // the monitoring box's own clock: the server's clock when the page comes from the box, else internet time minus its NTP offset
+    // the lanpulse monitoring machine's own clock: the server's clock when the page comes from the lanpulse monitoring machine, else internet time minus its NTP offset
     CLOCK.boxVsPc = fromBox && CLOCK.pcVsServer != null ? CLOCK.pcVsServer
       : pcToNet != null && box != null ? pcToNet - box : null;
     boxEl.hidden = CLOCK.boxVsPc == null;
     if (CLOCK.boxVsPc != null) {
       const v = box != null ? vsInternet(box / 1000) : null;
       boxEl.className = "cbox" + (v ? " " + v.cls : "");
-      boxEl.innerHTML = `Monitoring box ${name} time: <b id="c-box-time"></b>${v ? ` · <span class="cstate">${v.text}</span>` : ""}`;
+      boxEl.innerHTML = `lanpulse monitoring machine ${name} time: <b id="c-box-time"></b>${v ? ` · <span class="cstate">${v.text}</span>` : ""}`;
       CLOCK.tick();
     }
     const ntp = $("#c-ntp");
     if (!t?.servers?.length) { ntp.innerHTML = ""; return; }
     const okN = t.servers.filter((s) => s.ok).length;
     // just the server names; one that didn't answer is red with ✗
-    ntp.innerHTML = `<span title="Internet time servers the box checks its clock against (checked ${esc(ago(t.at))}${okN < t.servers.length ? `; ${t.servers.length - okN} not answering` : ""})">The box checks internet time with:</span> ` + t.servers.map((s) =>
-      `<span class="${s.ok ? "ok" : "bad"}" title="${esc(s.ok ? `answered in ${Math.round(s.rtt_ms)} ms; box clock ${s.offset_ms >= 0 ? "behind" : "ahead"} by ${Math.abs(s.offset_ms)} ms; stratum ${s.stratum}` : `no answer: ${s.error || ""}`)}">${esc(s.host)}${s.ok ? "" : " ✗"}</span>`).join(" · ");
+    ntp.innerHTML = `<span title="Internet time servers the lanpulse monitoring machine checks its clock against (checked ${esc(ago(t.at))}${okN < t.servers.length ? `; ${t.servers.length - okN} not answering` : ""})">The lanpulse monitoring machine checks internet time with:</span> ` + t.servers.map((s) =>
+      `<span class="${s.ok ? "ok" : "bad"}" title="${esc(s.ok ? `answered in ${Math.round(s.rtt_ms)} ms; lanpulse monitoring machine clock ${s.offset_ms >= 0 ? "behind" : "ahead"} by ${Math.abs(s.offset_ms)} ms; stratum ${s.stratum}` : `no answer: ${s.error || ""}`)}">${esc(s.host)}${s.ok ? "" : " ✗"}</span>`).join(" · ");
   });
 }
 
@@ -211,16 +211,16 @@ function renderQuick(items, x) {
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("history")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
       <b>History</b><span>${n ? `${n} outage${n === 1 ? "" : "s"} in 24 h` : "no outages in 24 h"}</span><i aria-hidden="true">↗</i></a>`);
   }
-  // hands-on tests run from the box (anyone on the local network)
+  // hands-on tests run from the lanpulse monitoring machine (anyone on the local network)
   el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("tools")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
     <b>Tools</b><span>ping, traceroute, DNS, ARP</span><i aria-hidden="true">↗</i></a>`);
 
   el.hidden = !el.children.length;
 }
 
-// Group placement: equipment at the top, the monitoring box itself at the bottom, the rest in between.
-const gOrder = (g) => (g.name === "Network equipment" ? 0 : g.name === "Monitoring box" ? 2 : 1);
-// The basic connection group (the box's starter list calls it "Network"; the demo calls it "Internet")
+// Group placement: equipment at the top, the lanpulse monitoring machine itself at the bottom, the rest in between.
+const gOrder = (g) => (g.name === "Network equipment" ? 0 : (g.name === "lanpulse monitoring machine" || g.name === "Monitoring box") ? 2 : 1);   // "Monitoring box": name before 2026-12
+// The basic connection group (the lanpulse monitoring machine's starter list calls it "Network"; the demo calls it "Internet")
 // is shown as a row of small status chips inside the banner instead of as tiles.
 const CORE_GROUPS = ["Network", "Internet"];
 function renderBannerNet(core) {
@@ -323,7 +323,7 @@ function render(snap) {
     : warn ? "Checking a few things…" : "Everything is working";
   $("#banner-sub").innerHTML = old
     ? `<div>The dashboard isn't getting fresh information, so what's shown below may be wrong.
-       If this lasts more than a few minutes, restart the monitoring box.</div>`
+       If this lasts more than a few minutes, restart the lanpulse monitoring machine.</div>`
     : checking.length && !bad
     ? esc(`Still running: ${checking.join(", ")}. Usually done within a few minutes of starting up.`)
     : esc(`${(sum.up || 0) + notes.length} of ${sum.total || 0} working` + (look && bad ? ` · ${look} to look at` : "")) +
@@ -348,7 +348,7 @@ function render(snap) {
   // wall screen: groups with problems move to the top (down first, then things to look at)
   const gRank = (g) => (g.items.some((i) => i.status === "down") ? 0
     : g.items.some((i) => i.status === "warn" && !isNote(i)) ? 1 : 2);
-  // network equipment first, the monitoring box's own checks last; wall screen: problems first of all
+  // network equipment first, the lanpulse monitoring machine's own checks last; wall screen: problems first of all
   const ordered = (snap.groups || []).filter((g) => g !== core).map((g, n) => [g, n])
     .sort((a, b) => (KIOSK ? gRank(a[0]) - gRank(b[0]) : 0) || gOrder(a[0]) - gOrder(b[0]) || a[1] - b[1]).map((x) => x[0]);
   if (core) core.items.forEach((i) => ITEMS.set(i.id, { ...i, group: core.name }));   // their Details pop-ups
@@ -409,10 +409,10 @@ function render(snap) {
   $("#updated").textContent = gen ? `Updated ${ago(snap.generated)}${$("#updated").dataset.s}` : "";
   $("#updated").dataset.t = snap.generated || "";
   $("#updated").className = stale ? "stale" : "";
-  const setup = failed.find((s) => s.setup);         // new box: Uptime Kuma needs its admin account first
+  const setup = failed.find((s) => s.setup);         // new lanpulse monitoring machine: Uptime Kuma needs its admin account first
   const rest = failed.filter((s) => !s.setup);
   $("#warning").hidden = !(stale || failed.length);
-  if (stale) $("#warning").textContent = "This information is out of date. The monitoring box may be off or disconnected.";
+  if (stale) $("#warning").textContent = "This information is out of date. The lanpulse monitoring machine may be off or disconnected.";
   else if (setup) $("#warning").innerHTML = `<b>One step left:</b> open <a href="http://${esc(location.hostname)}:3001/" target="_blank" rel="noopener" data-popup>Uptime Kuma</a>
     and create its admin account. The device and service checks appear here by themselves within a few minutes.` +
     (rest.length ? ` Also couldn't read: ${esc(rest.map((f) => f.name).join(", "))}.` : "");
@@ -448,17 +448,17 @@ function usageHtml(u, top) {
   return `<span class="ubar" title="${esc(u.basis || "")}"><i style="width:${v ? w : 0}%"></i></span> <span class="utext">${esc(text)}</span>`;
 }
 
-// Unnamed devices: the box's best guess (identify.py) in italics; the full MAC is on the row's
+// Unnamed devices: the lanpulse monitoring machine's best guess (identify.py) in italics; the full MAC is on the row's
 // second line so alike devices can be told apart. Hover shows the clues.
 const clueText = (d) => [d.name && !d.named && d.hint ? `probably ${d.hint}` : "", d.vendor, d.mac, ...(d.clues || [])].filter(Boolean).join("\n");
-// rename (on the box, not the wall screen): signed-in administrators; others are asked to sign in first
+// rename (on the lanpulse monitoring machine, not the wall screen): signed-in administrators; others are asked to sign in first
 const canRename = () => !!SESSION && !KIOSK;
 const renameBtn = (d) => (canRename() && d.mac
   ? ` <button type="button" class="rn-btn" data-rename="${esc(d.mac.toUpperCase())}" title="Rename this device" aria-label="Rename">✎</button>` : "");
 // Three kinds of label, kept visibly apart:
 //   Name you gave it (✎)   plain: confirmed by a person
 //   “name it reports”       in quotes: what the device or router calls it, not checked (could be a joke)
-//   Probably …              italics: the box's guess from the clues
+//   Probably …              italics: the lanpulse monitoring machine's guess from the clues
 const REPORTED_TIP = "The name this device (or the router) reports. Not confirmed: rename it to confirm what it is.";
 function devLabel(d) {
   if (d.name && d.named) return esc(d.name);
@@ -467,14 +467,14 @@ function devLabel(d) {
   return esc(d.vendor && d.vendor !== "Private" ? d.vendor : "Unknown device");
 }
 
-// Header line: the monitoring box's own name and addresses (main connection first)
+// Header line: the lanpulse monitoring machine's own name and addresses (main connection first)
 function renderBoxIps(box) {
   const el = $("#box-ips");
   const ips = (box && box.ips) || [];
   el.hidden = !ips.length;
   if (!ips.length) return;
   // middle of the header: a small label line, then the addresses large enough to read across a room
-  el.innerHTML = `<div class="bi-label">Monitoring box <b>${esc(box.hostname || "")}</b></div><div class="bi-list">` + ips.map((x) =>
+  el.innerHTML = `<div class="bi-label">lanpulse monitoring machine <b>${esc(box.hostname || "")}</b></div><div class="bi-list">` + ips.map((x) =>
     `<span class="bi-ip${x.main ? " main" : ""}" title="${esc(x.dev)}${x.main ? " · main connection" : " · backup"}"><span class="mono">${esc(x.ip)}</span> ` +
     `<small>${esc(x.kind)}${ips.length > 1 && !x.main ? ", backup" : ""}</small></span>`).join("") + `</div>`;
 }
@@ -531,7 +531,7 @@ function renderSide(x) {
     ${KIOSK ? "" : `<div class="sd-search"><input id="sd-q" type="search" placeholder="Search name, IP, MAC, maker…" autocomplete="off" aria-label="Search devices" value="${esc(sideQ)}"><span id="sd-count" class="help"></span></div>`}
     <ul class="sd-list">${live.length ? "" : `<li class="help">No devices online right now</li>`}${KIOSK ? "" : `<li id="sd-none" class="help" hidden>No online device matches. <a href="${hrefAll}"${tgt}>Search all devices ↗</a></li>`}${live.map((d) => `<li class="sd-row${d.online ? "" : " off"}" data-q="${esc(sideHay(d))}" data-tip="${esc(clueText(d))}">
       <span class="sdot ${d.online ? "up" : ""}"></span>
-      <span class="sd-name">${devLabel(d)}${renameBtn(d)}${d.new ? ` <span class="chip warn">new</span>` : ""}${d.this_box ? ` <span class="chip">this box</span>` : ""}</span>
+      <span class="sd-name">${devLabel(d)}${renameBtn(d)}${d.new ? ` <span class="chip warn">new</span>` : ""}${d.this_box ? ` <span class="chip">this lanpulse monitoring machine</span>` : ""}</span>
       <span class="sd-ip">${esc(d.ip || "")}</span>${d.link || d.mac ? `<span class="sd-link"><span>${d.link ? linkText(d.link) : ""}</span><span class="sd-mac mono">${esc((d.mac || "").toUpperCase())}</span></span>` : ""}${byUsage ? `<span class="sd-use">${usageHtml(d.usage, top)}</span>` : ""}</li>`).join("")}</ul>
     <a class="sd-more" href="${hrefAll}"${tgt}>All devices, including offline ↗</a>`;
   filterSide();
@@ -714,7 +714,7 @@ function renderDetails(x) {
     const can6 = (a.adapter_bands || []).includes("6");
     const msgs = [...(a.problems || []).map((p) => `<li class="weak">${esc(p)}</li>`), ...(a.notes || []).map((p) => `<li>${esc(p)}</li>`)].join("");
     panels.push(["airspace", `Wi-Fi airspace (${(a.ssids || []).length} network names, ${(a.networks || []).length} access points heard)`,
-      `<p class="help">Heard by this box's Wi-Fi adapter (${esc(a.interface)}, ${esc((a.adapter_bands || []).join(" / "))} GHz${can6 ? "" : "; it can't hear 6 GHz"}).
+      `<p class="help">Heard by this lanpulse monitoring machine's Wi-Fi adapter (${esc(a.interface)}, ${esc((a.adapter_bands || []).join(" / "))} GHz${can6 ? "" : "; it can't hear 6 GHz"}).
          ★ = your network${a.own_ssids?.length ? ` (${esc(a.own_ssids.join(", "))})` : ""}.${a.hidden_count ? ` ${a.hidden_count} hidden network(s) not listed by name.` : ""}</p>
        ${msgs ? `<ul class="facts">${msgs}</ul>` : ""}
        <h4>Network names</h4>${table(["", "Name", "Access points", "Bands", "Channels", "Strongest", "Security"], ssidRows)}
@@ -796,8 +796,8 @@ $("#settings form").addEventListener("submit", (e) => {
 if (KIOSK) document.body.classList.add("kiosk");
 $("#open-settings").addEventListener("click", openSettings);
 
-// Sleep: blank the screen until a key is pressed. On the box's own screen (the wall screen opens
-// localhost) the box also switches the display off; anywhere else only this browser goes black.
+// Sleep: blank the screen until a key is pressed. On the lanpulse monitoring machine's own screen (the wall screen opens
+// localhost) the lanpulse monitoring machine also switches the display off; anywhere else only this browser goes black.
 const ON_BOX = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 const SLEEP = { el: null, at: 0 };
 function sleepScreen() {
@@ -879,11 +879,11 @@ setInterval(refresh, REFRESH_MS);
 setInterval(() => { const u = $("#updated"); if (u.dataset.t) u.textContent = `Updated ${ago(u.dataset.t)}${u.dataset.s || ""}`; }, 15_000);
 if ("serviceWorker" in navigator && !KIOSK) navigator.serviceWorker.register("sw.js").catch(() => {});
 
-// ---------------------------------------------------------------- router setup (box only)
-// The box serves a small settings API at /api. On GitHub Pages or any other host there is none,
+// ---------------------------------------------------------------- router setup (lanpulse monitoring machine only)
+// The lanpulse monitoring machine serves a small settings API at /api. On GitHub Pages or any other host there is none,
 // so this section simply stays hidden.
 let BOX = null;
-let SESSION = null;                  // {admin_set, signed_in} when this page is served by a box
+let SESSION = null;                  // {admin_set, signed_in} when this page is served by a lanpulse monitoring machine
 const FROM_KIOSK = params.get("from") === "kiosk";
 
 async function api(path, opts = {}) {
@@ -899,7 +899,7 @@ async function loadBoxSettings() {
     SESSION = s;
   } catch { SESSION = null; }               // GitHub Pages or another host: no admin features
   // wall screen: only a quiet sign-in link
-  $("#open-settings").hidden = !!SESSION;     // on a box, the data source lives in the admin view
+  $("#open-settings").hidden = !!SESSION;     // on a lanpulse monitoring machine, the data source lives in the admin view
   const al = $("#admin-link");
   al.hidden = !(KIOSK && SESSION);
   if (SESSION) {
@@ -963,7 +963,7 @@ function openSignIn(why) {
   const first = !SESSION.admin_set;
   $("#si-title").textContent = first ? "Create the administrator password" : "Administrator sign-in";
   $("#si-help").textContent = first
-    ? "No administrator password has been set on this box yet. Choose one (at least 8 characters). It is needed to change settings such as the router connection. Only a scrambled (hashed) copy is stored on the box."
+    ? "No administrator password has been set on this lanpulse monitoring machine yet. Choose one (at least 8 characters). It is needed to change settings such as the router connection. Only a scrambled (hashed) copy is stored on the lanpulse monitoring machine."
     : "Sign in to change settings such as the router connection.";
   if (why) $("#si-help").textContent = first ? `${why} ${$("#si-help").textContent}` : why;
   $("#si-confirm-wrap").hidden = !first;
@@ -989,7 +989,7 @@ $("#signin-form").addEventListener("submit", async (e) => {
     if (AFTER_SIGNIN) { const next = AFTER_SIGNIN; AFTER_SIGNIN = null; await loadBoxSettings(); next(); return; }
     if (!params.has("admin")) { location.href = `./?admin${FROM_KIOSK ? "&from=kiosk" : ""}`; return; }
     await loadBoxSettings();
-  } catch (err) { say(`Couldn't reach the box: ${err.message}`); }
+  } catch (err) { say(`Couldn't reach the lanpulse monitoring machine: ${err.message}`); }
 });
 
 // ---------------------------------------------------------------- admin view (?admin, signed in)
@@ -1013,7 +1013,7 @@ function alertsCard() {
   const t = (BOX?.alerts || []).filter((a) => a.active);
   const apps = `<div class="applinks">${NTFY_APPS.map(([n, u]) => `<a class="button ghost" href="${u}" target="_blank" rel="noopener">${n}</a>`).join("")}</div>`;
   if (!t.length) return `<p>Alerts are sent to phones with the free <b>ntfy</b> app.</p>${apps}
-    <p class="help">No phone-alert topic is set up yet. On the box run <code>sudo /opt/monitor/scripts/kuma-ntfy.sh</code>, or add an ntfy notification in Uptime Kuma.</p>`;
+    <p class="help">No phone-alert topic is set up yet. On the lanpulse monitoring machine run <code>sudo /opt/monitor/scripts/kuma-ntfy.sh</code>, or add an ntfy notification in Uptime Kuma.</p>`;
   return `<p>Get a notification when something stops responding: install the free <b>ntfy</b> app, then subscribe to this topic.</p>
     ${apps}
     ${t.map((a) => `<div class="topic">
@@ -1041,7 +1041,7 @@ function wireAlertsCard() {
       try {
         const [r, j] = await api("api/alerts/test", { method: "POST", body: "{}" });
         say(r.ok ? "Sent: check your phone." : j.error || `Failed (HTTP ${r.status})`, r.ok);
-      } catch (err) { say(`Couldn't reach the box: ${err.message}`); }
+      } catch (err) { say(`Couldn't reach the lanpulse monitoring machine: ${err.message}`); }
     }
   };
 }
@@ -1054,7 +1054,7 @@ function renderAdminPanel() {
   if (p.dataset.done) {   // keep forms intact; refresh only the live parts
     $("#ap-health").innerHTML = adminHealth();
     const nid = LAST_SNAP?.extras?.network?.id;
-    if (nid && NET && NET.network && NET.network.id !== nid) loadNetwork();   // the box moved
+    if (nid && NET && NET.network && NET.network.id !== nid) loadNetwork();   // the lanpulse monitoring machine moved
     const a = $("#ap-alerts"), n = String((BOX?.alerts || []).length);
     if (a && a.dataset.n !== n) { a.innerHTML = alertsCard(); a.dataset.n = n; }
     return;
@@ -1079,18 +1079,18 @@ function renderAdminPanel() {
           ${tool(3001, "Uptime Kuma", "Add or change monitored devices, alerts and notifications")}
           ${tool(20211, "NetAlertX", "Every device on the network, names, new-device alerts")}
           ${tool(8765, "Speedtest Tracker", "Internet speed history and test schedule")}
-          <a class="toolcard" href="./?view=tools${FROM_KIOSK ? "&from=kiosk" : ""}"${FROM_KIOSK ? "" : ` target="_blank" rel="noopener"`}><b>Network tools</b><span>Ping, traceroute, DNS lookups (nslookup, dig), ARP table, port check, Wake-on-LAN, run from the box</span></a>
+          <a class="toolcard" href="./?view=tools${FROM_KIOSK ? "&from=kiosk" : ""}"${FROM_KIOSK ? "" : ` target="_blank" rel="noopener"`}><b>Network tools</b><span>Ping, traceroute, DNS lookups (nslookup, dig), ARP table, port check, Wake-on-LAN, run from the lanpulse monitoring machine</span></a>
           <a id="ap-repo" class="toolcard" href="${REPO_URL}" target="_blank" rel="noopener" data-popup="lanpulse-repo"><b>lanpulse on GitHub</b><span>Source code, setup guide and updates.</span></a>
         </div>
       </div>
       <div class="admin-card"><h3>Alerts</h3>
-        <p>Choose what sends a phone alert: every watched device, the box's network checks and new devices, each with an on/off switch. You can also start watching other devices from there.</p>
+        <p>Choose what sends a phone alert: every watched device, the lanpulse monitoring machine's network checks and new devices, each with an on/off switch. You can also start watching other devices from there.</p>
         <a class="button" href="./?view=alerts&back=admin${FROM_KIOSK ? "&from=kiosk" : ""}">Choose what sends alerts</a>
       </div>
       <div class="admin-card"><h3>Phone alerts</h3><div id="ap-alerts">${alertsCard()}</div></div>
-      <div class="admin-card"><h3>Box health</h3><div id="ap-health">${adminHealth()}</div></div>
+      <div class="admin-card"><h3>lanpulse monitoring machine health</h3><div id="ap-health">${adminHealth()}</div></div>
       <div class="admin-card"><h3>Data source</h3>
-        <p>Where this browser reads the status from: <b id="ap-source-now">${esc(PROVIDERS[settings.source]?.label || settings.source)}</b>. On the box this is normally <i>${esc(PROVIDERS.local?.label || "Local box")}</i>. The choice is saved in this browser only.</p>
+        <p>Where this browser reads the status from: <b id="ap-source-now">${esc(PROVIDERS[settings.source]?.label || settings.source)}</b>. On the lanpulse monitoring machine this is normally <i>${esc(PROVIDERS.local?.label || "Local lanpulse monitoring machine")}</i>. The choice is saved in this browser only.</p>
         <button type="button" id="ap-source" class="ghost">Change data source</button>
       </div>
       <div class="admin-card"><h3>Administrator password</h3>
@@ -1128,7 +1128,7 @@ function renderAdminPanel() {
       if (!r.ok) return say(j.error || `Failed (HTTP ${r.status})`);
       $("#ap-pw").reset();
       say("Password changed.", true);
-    } catch (err) { say(`Couldn't reach the box: ${err.message}`); }
+    } catch (err) { say(`Couldn't reach the lanpulse monitoring machine: ${err.message}`); }
   };
 }
 
@@ -1213,7 +1213,7 @@ async function startRouterSignin() {
   try { const [, s] = await api("api/session"); SESSION = s; } catch { return; }
   if (!SESSION.signed_in) {
     AFTER_SIGNIN = startRouterSignin;
-    openSignIn("To sign in to the router, first sign in as this box's administrator.");
+    openSignIn("To sign in to the router, first sign in as this lanpulse monitoring machine's administrator.");
     return;
   }
   if (!BOX) {
@@ -1243,7 +1243,7 @@ async function routerAction(action) {
     await loadBoxSettings();
     if (action !== "test") setTimeout(refresh, 3000);
   } catch (e) {
-    show(`Couldn't reach the box: ${e.message}`, false);
+    show(`Couldn't reach the lanpulse monitoring machine: ${e.message}`, false);
   } finally {
     for (const b of $("#router-form").querySelectorAll("button")) b.disabled = false;
   }
@@ -1256,7 +1256,7 @@ async function routerAction(action) {
 }
 
 // ---------------------------------------------------------------- this network (admin view)
-// The box can move between networks. It recognises each one by its router, keeps a separate device
+// The lanpulse monitoring machine can move between networks. It recognises each one by its router, keeps a separate device
 // list, router login and history for each, and starts a new network with a small starter list.
 var NET = null;                       // GET api/network
 const CHECKS = { ping: "Ping", http: "Web page", port: "Port open", dns: "Name lookup" };
@@ -1269,14 +1269,14 @@ async function netRequest(body, out) {
     if (!r.ok || j.ok === false) { say(j.error || `Failed (HTTP ${r.status})`, false); return null; }
     if (j.pending) { say(j.error, null); return null; }
     return j;
-  } catch (e) { say(`Couldn't reach the box: ${e.message}`, false); return null; }
+  } catch (e) { say(`Couldn't reach the lanpulse monitoring machine: ${e.message}`, false); return null; }
 }
 
 async function loadNetwork() {
   try {
     const [r, j] = await api("api/network");
     if (r.ok) { NET = j; renderNetwork(); }
-  } catch { /* not on a box */ }
+  } catch { /* not on a lanpulse monitoring machine */ }
 }
 
 function renderNetwork() {
@@ -1285,8 +1285,8 @@ function renderNetwork() {
   const n = NET.network;
   if (!n) {
     body.innerHTML = NET.online
-      ? `<p class="help">Working out which network this is. The box looks at the evidence when the connection changes, after a restart, and at least every 10 minutes.</p>`
-      : `<p class="warning">The box isn't connected to a network right now (no router found). Plug in a network cable${NET.wifi ? ", or join a Wi-Fi network" : ""}.</p>
+      ? `<p class="help">Working out which network this is. The lanpulse monitoring machine looks at the evidence when the connection changes, after a restart, and at least every 10 minutes.</p>`
+      : `<p class="warning">The lanpulse monitoring machine isn't connected to a network right now (no router found). Plug in a network cable${NET.wifi ? ", or join a Wi-Fi network" : ""}.</p>
       ${NET.wifi ? `<button id="ap-wifi" class="ghost">Join Wi-Fi…</button>` : ""}`;
     $("#ap-wifi")?.addEventListener("click", openWifi);
     return;
@@ -1300,14 +1300,14 @@ function renderNetwork() {
   const how = m.how === "recognised" || m.how === "confirmed"
     ? `<li>${m.how === "confirmed" ? "<b>Confirmed</b> by an administrator" : `<b>Recognised</b> from the evidence: ${list(m.reasons)}`}${m.against?.length ? ` <span class="help">(though: ${list(m.against)})</span>` : ""}
          <button class="ghost small" id="ap-split">Not this network?</button></li>`
-    : `<li><b>New network:</b> it didn't match any network this box knows${m.closest && m.closest.score > 0 ? ` <span class="help">(closest: ${esc(m.closest.name)}, ${list(m.closest.reasons)}${m.closest.against?.length ? `; against: ${list(m.closest.against)}` : ""})</span>` : ""}</li>`;
+    : `<li><b>New network:</b> it didn't match any network this lanpulse monitoring machine knows${m.closest && m.closest.score > 0 ? ` <span class="help">(closest: ${esc(m.closest.name)}, ${list(m.closest.reasons)}${m.closest.against?.length ? `; against: ${list(m.closest.against)}` : ""})</span>` : ""}</li>`;
   body.innerHTML = `
     ${cand ? `<div class="setup problem"><div><b>Is this ${esc(cand.name)}?</b><br>
       <span class="help">Some evidence matches (${list(cand.reasons)})${cand.against?.length ? `, some doesn't (${list(cand.against)})` : ""}, but not enough to be sure.
-      Until you answer it's treated as a new network: ${esc(cand.name)}'s devices and router login aren't used. The box keeps looking and decides by itself if the evidence becomes clear.</span></div>
+      Until you answer it's treated as a new network: ${esc(cand.name)}'s devices and router login aren't used. The lanpulse monitoring machine keeps looking and decides by itself if the evidence becomes clear.</span></div>
       <span class="net-actions"><button id="ap-yes">Yes, it's ${esc(cand.name)}</button><button id="ap-no" class="ghost">No, it's a different network</button></span></div>` : ""}
     ${fresh && !cand ? `<div class="setup invite"><div><b>${n.visits > 1 ? "This network has only the starter list" : "New network"}</b><br>
-      <span class="help">The box is watching the router, the internet and name lookups here. Choose the devices that matter on this network.</span></div>
+      <span class="help">The lanpulse monitoring machine is watching the router, the internet and name lookups here. Choose the devices that matter on this network.</span></div>
       <button id="ap-dev-open2">Choose devices</button></div>` : ""}
     <form id="ap-net-name" class="inline">
       <label>Name <span class="help">(the dashboard's title on this network)</span>
@@ -1319,17 +1319,17 @@ function renderNetwork() {
       ${how}
       <li>Connected by ${n.kind === "Wi-Fi" ? `<b>Wi-Fi</b>${n.ssid ? ` (${esc(n.ssid)})` : ""}` : "<b>cable</b>"} on ${esc(n.interface || "?")}: address ${esc(n.address || "?")}, network ${esc(n.subnet || "?")}, router ${esc(n.gateway || "?")}</li>
       <li>Here since ${esc(when(n.since))}${n.visits > 1 ? ` · visit ${n.visits}` : ""} · first seen ${esc(when(n.first_seen))}</li>
-      <li>Find the box from any network at <a href="http://${esc(NET.hostname || "lanpulse")}.local:8080/">${esc(NET.hostname || "lanpulse")}.local:8080</a> <span class="help">(or ${esc(n.address || "")}:8080)</span></li>
+      <li>Find the lanpulse monitoring machine from any network at <a href="http://${esc(NET.hostname || "lanpulse")}.local:8080/">${esc(NET.hostname || "lanpulse")}.local:8080</a> <span class="help">(or ${esc(n.address || "")}:8080)</span></li>
     </ul>
     <div class="net-actions">
       <button id="ap-dev-open" class="${fresh ? "ghost" : ""}">Devices to watch (${here.monitors})</button>
       ${NET.wifi ? `<button id="ap-wifi" class="ghost">Join Wi-Fi…</button>` : ""}
       <button id="ap-forget-here" class="ghost danger">Forget this network and start over</button>
     </div>
-    ${others.length ? `<h4>Other networks this box knows</h4>
+    ${others.length ? `<h4>Other networks this lanpulse monitoring machine knows</h4>
       <ul class="netlist">${others.map((o) => `<li><b>${esc(o.name)}</b> <span class="help">${esc(o.subnet || "")} · last there ${esc(when(o.last_seen))} · ${o.monitors} devices</span>
         <button class="ghost small danger" data-forget="${esc(o.id)}">Forget</button></li>`).join("")}</ul>
-      <p class="help">Their device lists, router logins and history are kept and come back when the box is on that network again.</p>` : ""}`;
+      <p class="help">Their device lists, router logins and history are kept and come back when the lanpulse monitoring machine is on that network again.</p>` : ""}`;
   $("#ap-net-name").onsubmit = async (e) => {
     e.preventDefault();
     const out = $("#ap-net-result");
@@ -1364,7 +1364,7 @@ function renderNetwork() {
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = `Delete ${n.name}'s ${here.monitors} devices, router login link and history, and start over? Click again`; return; }
     busy(b, "Forgetting…");
     const j = await netRequest({ type: "forget", network: n.id }, out);
-    if (j) { out.className = "result good"; out.textContent = "Forgotten. The box looks at the network afresh on its next check (within 10 minutes), when the connection changes, or after a restart."; }
+    if (j) { out.className = "result good"; out.textContent = "Forgotten. The lanpulse monitoring machine looks at the network afresh on its next check (within 10 minutes), when the connection changes, or after a restart."; }
   };
   $("#ap-dev-open").onclick = openDevices;
   $("#ap-dev-open2")?.addEventListener("click", openDevices);
@@ -1469,7 +1469,7 @@ async function openWifi() {
     $("#wf-join").disabled = true;
     const j = await netRequest({ type: "wifi_join", ssid, password: $("#wf-pass").value }, out);
     $("#wf-join").disabled = false;
-    if (j) { out.className = "result good"; out.textContent = `Connected to ${ssid}${j.network ? `: the box is now on ${j.network.name}` : ""}.`; $("#wf-pass").value = ""; }
+    if (j) { out.className = "result good"; out.textContent = `Connected to ${ssid}${j.network ? `: the lanpulse monitoring machine is now on ${j.network.name}` : ""}.`; $("#wf-pass").value = ""; }
   };
   d.showModal();
   scan();
@@ -1661,7 +1661,7 @@ async function saveName(name) {
     }
     if (!r.ok) throw new Error(j.error || `error ${r.status}`);
     $("#rename-dialog").close();
-    setTimeout(refresh, 1500);                 // the box rebuilds its snapshot right away
+    setTimeout(refresh, 1500);                 // the lanpulse monitoring machine rebuilds its snapshot right away
   } catch (err) {
     out.textContent = String(err.message || err);
     out.className = "result bad";
@@ -1682,7 +1682,7 @@ document.addEventListener("click", (e) => {
   } else openRename(mac);
 }, true);
 
-// how the box identified it, shown under the name (the maker is already on the line above)
+// how the lanpulse monitoring machine identified it, shown under the name (the maker is already on the line above)
 function devClues(d) {
   const c = (d.clues || []).filter((t) => !/^network chip made by /.test(t));
   return c.length ? `<div class="dt-clues">${c.map(esc).join(" · ")}</div>` : "";
@@ -1703,7 +1703,7 @@ function viewDevices(x) {
   $("#v-summary").innerHTML = `<p class="help">${all.filter((d) => d.online).length} online now, ${all.length} seen in total.
     ${x.clients ? "Connection details come from the router." : "Connect your router (admin view) to see wired / 2.4 / 5 GHz and signal for each device."}
     ${canRename() ? "Click ✎ to rename a device." : "Names and makers come from the device finder (NetAlertX); rename devices there."}</p>
-    <p class="help name-key">Plain names are ones you gave · <span class="reported">“quoted”</span> names are what the device or router reports (not confirmed) · <span class="guess">Probably …</span> is the box's guess</p>
+    <p class="help name-key">Plain names are ones you gave · <span class="reported">“quoted”</span> names are what the device or router reports (not confirmed) · <span class="guess">Probably …</span> is the lanpulse monitoring machine's guess</p>
     ${canRename() ? finderPanel(all) : ""}`;
   // fits the page width: guess and maker under the name, MAC under the IP, first/last seen together
   const withUse = rows.some((d) => d.usage), top = maxUsage(rows);
@@ -1716,7 +1716,7 @@ function viewDevices(x) {
     ["last", "Seen", (d) => tsOf(d.last_seen)],
   ], rows, (d) => `<tr class="${d.online ? "" : "off"}">
       <td><span class="sdot ${d.online ? "up" : ""}" title="${d.online ? "online" : "offline"}"></span></td>
-      <td class="dt-name" data-tip="${esc(clueText(d))}">${devLabel(d)}${renameBtn(d)} ${d.new ? `<span class="chip warn">new</span>` : ""}${d.this_box ? ` <span class="chip">this box</span>` : ""}
+      <td class="dt-name" data-tip="${esc(clueText(d))}">${devLabel(d)}${renameBtn(d)} ${d.new ? `<span class="chip warn">new</span>` : ""}${d.this_box ? ` <span class="chip">this lanpulse monitoring machine</span>` : ""}
         <div class="dt-sub">${[d.name && d.hint ? `<i>looks like ${esc(d.hint)}</i>` : "", esc(d.vendor || ""),
           d.random_mac ? `<span title="Phones and laptops often use a changing private address">private MAC</span>` : ""].filter(Boolean).join(" · ")}</div>${devClues(d)}</td>
       <td class="dt-addr">${esc(d.ip || "")}<div class="dt-sub mono">${esc((d.mac || "").toUpperCase())}</div></td>
@@ -1783,7 +1783,7 @@ function viewWifi(x) {
 }
 
 // ---------------------------------------------------------------- Tools page (?view=tools)
-// Hands-on tests run by the box itself (collector/tools.py on the box, through the signed-in API):
+// Hands-on tests run by the lanpulse monitoring machine itself (collector/tools.py on the lanpulse monitoring machine, through the signed-in API):
 // ping, traceroute, DNS lookups, the ARP table and more. Output streams in while a test runs.
 const TOOL_DEFS = [
   { id: "ping", name: "Ping", what: "Does it answer, and how fast?", target: "host", opts: ["count", "family"] },
@@ -1791,14 +1791,14 @@ const TOOL_DEFS = [
   { id: "mtr", name: "MTR", what: "Traceroute that pings every hop: shows where loss starts", target: "host", opts: ["count", "names", "family"] },
   { id: "nslookup", name: "nslookup", what: "Look up a name or address", target: "name", opts: ["type", "server"] },
   { id: "dig", name: "dig", what: "Detailed DNS lookup", target: "name", opts: ["type", "server", "short", "trace"] },
-  { id: "neighbours", name: "ARP table", what: "Addresses the box has talked to, with their MACs", target: null, opts: ["nfamily"] },
+  { id: "neighbours", name: "ARP table", what: "Addresses the lanpulse monitoring machine has talked to, with their MACs", target: null, opts: ["nfamily"] },
   { id: "arpscan", name: "ARP scan", what: "Ask every address on the network who is there", target: null, opts: [] },
   { id: "ports", name: "Port check", what: "Which TCP ports answer on a device", target: "host", opts: ["ports", "family"] },
   { id: "nmap", name: "nmap", what: "Port scan that names the services", target: "host", opts: ["versions", "family"] },
   { id: "tls", name: "TLS ciphers", what: "TLS versions and ciphers a server accepts, graded (nmap)", target: "host", opts: ["tlsports", "family"] },
   { id: "whois", name: "whois", what: "Who a domain or IP address is registered to", target: "name", opts: [] },
   { id: "http", name: "Web check", what: "Fetch a web page: status, redirects, timings", target: "url", opts: ["follow", "insecure"] },
-  { id: "addresses", name: "Box addresses", what: "The box's own addresses, routes and DNS servers", target: null, opts: [] },
+  { id: "addresses", name: "Machine addresses", what: "The lanpulse monitoring machine's own addresses, routes and DNS servers", target: null, opts: [] },
   { id: "wake", name: "Wake-on-LAN", what: "Wake a sleeping computer by its MAC", target: "mac", opts: [] },
 ];
 const TOOL_TARGET = {
@@ -1818,7 +1818,7 @@ function toolOpt(o, d) {
     nfamily: `<label class="opt">Show <select name="family"><option value="4">IPv4 (ARP)</option><option value="6">IPv6 (neighbours)</option><option value="all">Both</option></select></label>`,
     names: `<label class="opt check"><input name="names" type="checkbox" checked> Show hop names</label>`,
     type: `<label class="opt">Record <select name="type">${DNS_TYPES.map((t) => `<option>${t}</option>`).join("")}</select></label>`,
-    server: `<label class="opt">DNS server <input name="server" list="lp-dns" placeholder="the box's usual one" autocomplete="off" spellcheck="false"></label>`,
+    server: `<label class="opt">DNS server <input name="server" list="lp-dns" placeholder="the lanpulse monitoring machine's usual one" autocomplete="off" spellcheck="false"></label>`,
     short: `<label class="opt check"><input name="short" type="checkbox"> Short answer</label>`,
     trace: `<label class="opt check"><input name="trace" type="checkbox"> Follow from the root servers</label>`,
     ports: `<label class="opt">Ports <input name="ports" value="common" placeholder="common, or 22, 80, 8000-8010" spellcheck="false"></label>`,
@@ -1842,7 +1842,7 @@ function toolsLists(x) {
 }
 
 function toolsAuth() {
-  // "" = can run; otherwise why not: demo (no box behind this page) or loading. No sign-in needed.
+  // "" = can run; otherwise why not: demo (no lanpulse monitoring machine behind this page) or loading. No sign-in needed.
   if (!SESSION) return settings.source !== "local" || TOOLS.noBox ? "demo" : "loading";
   return "";
 }
@@ -1883,10 +1883,10 @@ function viewTools(x) {
   if (a !== TOOLS.authKey) {
     TOOLS.authKey = a;
     $("#t-auth").innerHTML = a === "demo"
-      ? `<p class="warning">This is the demo: each test plays back a sample result for the made-up Example Site. On a lanpulse box these tests really run, from the box's own network connection.</p>`
-      : a === "signin" ? `<p class="warning">Sign in as administrator to run tests from the box. <button type="button" id="t-signin">Admin</button></p>`
-      : a === "loading" ? `<p class="help">Connecting to the box…</p>` : "";
-    $("#t-signin")?.addEventListener("click", () => { AFTER_SIGNIN = () => renderView(LAST_SNAP); openSignIn("Sign in to run network tests from the box."); });
+      ? `<p class="warning">This is the demo: each test plays back a sample result for the made-up Example Site. On a lanpulse monitoring machine these tests really run, from the lanpulse monitoring machine's own network connection.</p>`
+      : a === "signin" ? `<p class="warning">Sign in as administrator to run tests from the lanpulse monitoring machine. <button type="button" id="t-signin">Admin</button></p>`
+      : a === "loading" ? `<p class="help">Connecting to the lanpulse monitoring machine…</p>` : "";
+    $("#t-signin")?.addEventListener("click", () => { AFTER_SIGNIN = () => renderView(LAST_SNAP); openSignIn("Sign in to run network tests from the lanpulse monitoring machine."); });
     const go = $("#t-go"); if (go) go.disabled = a === "loading";
     if (!a) toolsAvailable();
   }
@@ -1905,7 +1905,7 @@ async function toolsAvailable() {
   document.querySelectorAll("#t-pick [data-tool]").forEach((b) => {
     const no = TOOLS.avail && TOOLS.avail[b.dataset.tool] === false;
     b.classList.toggle("missing", no);
-    b.title = no ? "Not installed on this box" : "";
+    b.title = no ? "Not installed on this lanpulse monitoring machine" : "";
   });
   toolsForm($("#t-target")?.value || "");
 }
@@ -1933,8 +1933,8 @@ function toolsForm(target) {
       ${d.opts.map((o) => toolOpt(o, d)).join("")}
       <button id="t-go" type="submit"${toolsAuth() === "loading" || missing ? " disabled" : ""}>Run</button>
     </div>
-    ${missing ? `<p class="help">Not installed on this box. Running <code>sudo box/setup.sh</code> again installs it.</p>` : ""}
-    ${d.id === "arpscan" ? `<p class="help">Sends one question to every address on the box's network (takes about 10 seconds).</p>` : ""}
+    ${missing ? `<p class="help">Not installed on this lanpulse monitoring machine. Running <code>sudo box/setup.sh</code> again installs it.</p>` : ""}
+    ${d.id === "arpscan" ? `<p class="help">Sends one question to every address on the lanpulse monitoring machine's network (takes about 10 seconds).</p>` : ""}
     ${d.id === "nmap" || d.id === "ports" || d.id === "tls" ? `<p class="help">Only scan devices on your own network, or ones you look after.</p>` : ""}
     ${d.id === "tls" ? `<p class="help">Use the server's name (e.g. example.com), not just its IP address, so it shows the right certificate. Each cipher is graded A (strong) to F; the lowest grade is the server's overall score. Takes up to a minute per port.</p>` : ""}`;
   if (tg && !FROM_KIOSK_VIEW) $("#t-target").focus();
@@ -2037,7 +2037,7 @@ async function toolsRunClick(e) {
   }
 }
 
-// Demo (GitHub Pages): no box to run tests on, so each tool plays back a made-up but realistic
+// Demo (GitHub Pages): no lanpulse monitoring machine to run tests on, so each tool plays back a made-up but realistic
 // result built from the demo site's invented devices (192.168.1.x, 02:00:5E MACs, documentation IPs).
 function demoToolRun(req) {
   const x = LAST_SNAP?.extras || {};
@@ -2184,7 +2184,7 @@ function demoToolPlay(run) {
 
 // ---------------------------------------------------------------- Alerts page (?view=alerts, administrator)
 // Everything that can send a phone alert, each with an on/off switch:
-//   watched devices and checks (Uptime Kuma), the box's own network checks and new devices (lanpulse),
+//   watched devices and checks (Uptime Kuma), the lanpulse monitoring machine's own network checks and new devices (lanpulse),
 //   and devices on the network that aren't watched yet (switching one on starts watching it).
 const AL = { data: null, q: "", msg: "", msgOk: true, busy: new Set(), demo: false, authKey: null, confirm: null };
 const AL_SKIP = new Set(["net-airspace", "net-utilization", "net-devices", "net-weak-wifi"]);   // informational only (as alerts.py)
@@ -2202,7 +2202,7 @@ function alertsDemoData(x) {
   const ipOf = (n) => ((x.devices || []).find((d) => d.name === n) || {}).ip || "";
   return {
     monitors: kuma.map((i, n) => ({ id: n + 1, name: i.name, group: i.group, type: i.kind || "ping", target: i.target || ipOf(i.name),
-      on: !/printer|projector|tv/i.test(i.name), attached: true, box: i.group === "Monitoring box" })),
+      on: !/printer|projector|tv/i.test(i.name), attached: true, box: i.group === "lanpulse monitoring machine" })),
     checks: items.filter((i) => ["netcheck", "box"].includes(i.kind) && !AL_SKIP.has(i.id))
       .map((i) => ({ id: i.id, name: i.name, group: i.group, status: i.status, message: i.message || "", on: true })),
     devices: (x.devices || []).filter((d) => d.ip && !names.has(d.name) && !d.this_box).slice(0, 40)
@@ -2232,7 +2232,7 @@ function viewAlerts(x) {
   if (a === AL.authKey && (a || AL.data)) { if (AL.demo) alertsDraw(); return; }
   AL.authKey = a;
   if (a === "demo") { AL.demo = true; AL.data = AL.data || alertsDemoData(x); alertsDraw(); return; }
-  if (a === "loading") { $("#al-body").innerHTML = `<p class="help">Connecting to the box…</p>`; return; }
+  if (a === "loading") { $("#al-body").innerHTML = `<p class="help">Connecting to the lanpulse monitoring machine…</p>`; return; }
   if (a === "signin") {
     $("#al-body").innerHTML = `<p class="warning">Sign in as administrator to choose what sends alerts. <button type="button" id="al-signin">Admin</button></p>`;
     $("#al-signin").onclick = () => { AFTER_SIGNIN = () => renderView(LAST_SNAP); openSignIn("Sign in to choose what sends alerts."); };
@@ -2259,8 +2259,8 @@ function alertsDraw() {
   const top = $("#al-top");
   if (!d) { top.innerHTML = AL.msg ? `<p class="result bad">${esc(AL.msg)}</p>` : ""; return; }
   top.innerHTML = [
-    AL.demo ? `<p class="warning">This is the demo: switches change only this page. On a lanpulse box they decide what sends a phone alert.</p>` : "",
-    d.silenced ? `<p class="warning">All of lanpulse's own alerts are turned off on the box (<code>LANPULSE_ALERTS=0</code> in lanpulse.env). Uptime Kuma's alerts still follow the switches below.</p>` : "",
+    AL.demo ? `<p class="warning">This is the demo: switches change only this page. On a lanpulse monitoring machine they decide what sends a phone alert.</p>` : "",
+    d.silenced ? `<p class="warning">All of lanpulse's own alerts are turned off on the lanpulse monitoring machine (<code>LANPULSE_ALERTS=0</code> in lanpulse.env). Uptime Kuma's alerts still follow the switches below.</p>` : "",
     !d.phone ? `<p class="warning">No phone-alert topic is set up yet, so nothing is sent. The switches are saved and start working once you set one up (see <b>Phone alerts</b> in the admin view).</p>`
       : `<p class="help">Switched-on items send a phone alert (ntfy) when they stop working, and again when they recover. Switched-off items are still checked and shown on the dashboard; they just don't alert.</p>`,
     AL.msg ? `<p class="result ${AL.msgOk ? "good" : "bad"}">${esc(AL.msg)}</p>` : "",
@@ -2290,7 +2290,7 @@ function alertsDraw() {
   });
   $("#al-body").innerHTML =
     sec("Watched devices and checks", "On: shown on the dashboard and sends a phone alert when it stops responding. Off: hidden from the dashboard and no alert; Uptime Kuma keeps checking it quietly, so its history carries on and switching it back on brings it straight back. <b>Stop watching</b> removes it completely (it moves to the list below).", monRows, mons.length > 1 ? bulk("m") : "") +
-    sec("Network health and new devices", "The box's own checks (every 10 minutes) and its own health. Off: no phone alert (the tile still shows on the dashboard).", ckRows, ckRows.length > 1 ? bulk("c") : "") +
+    sec("Network health and new devices", "The lanpulse monitoring machine's own checks (every 10 minutes) and its own health. Off: no phone alert (the tile still shows on the dashboard).", ckRows, ckRows.length > 1 ? bulk("c") : "") +
     sec("Other devices on this network", "Not watched yet. Switching one on starts watching it (ping every minute) with alerts on; Uptime Kuma restarts for a few seconds to add it.", devRows, "") +
     (!mons.length && !ckRows.length && !devRows.length ? `<p class="help">Nothing matches “${esc(AL.q)}”.</p>` : "");
 }
@@ -2321,7 +2321,7 @@ async function alertsSend(body, keys, okMsg) {
       AL.msg = r.ok ? okMsg : j.error || `Failed (HTTP ${r.status})`;
       AL.msgOk = r.ok;
     }
-  } catch (err) { AL.msg = `Couldn't reach the box: ${err.message}`; AL.msgOk = false; }
+  } catch (err) { AL.msg = `Couldn't reach the lanpulse monitoring machine: ${err.message}`; AL.msgOk = false; }
   keys.forEach((k) => AL.busy.delete(k));
   alertsDraw();
 }
