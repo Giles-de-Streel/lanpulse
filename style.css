@@ -331,7 +331,8 @@ body.kiosk .qbtn { font-size: .95rem; padding: .45rem 1rem; }
 .cgrid { display: inline-grid; grid-template-columns: auto auto auto; column-gap: .7rem; row-gap: .05rem; align-items: baseline; text-align: left; }
 .crow { display: contents; }
 .crow[hidden] { display: none; }
-.clabel { font-size: .85rem; color: var(--muted); }
+.clabel { font-size: .85rem; color: var(--muted); max-width: 14rem; overflow-wrap: anywhere; line-height: 1.2; }
+.clabel .cname { display: block; color: var(--text); font-weight: 600; }
 .ct { font-size: 1.2rem; font-variant-numeric: tabular-nums; text-align: right; color: var(--text); }
 .crow .cstate { font-size: .85rem; color: var(--muted); }
 .crow.ok .cstate::before { content: "✓ "; color: var(--up); }
