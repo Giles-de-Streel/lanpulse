@@ -13,8 +13,8 @@
 # Matching is by monitor name: existing monitors are updated in place (history kept),
 # new ones are added. Monitors not in the CSV are left alone, unless --prune is given,
 # which deletes them (and any groups left empty).
-# Each network the box has been on keeps its own device list (see collector/netswitch.py): this
-# script changes only the list of the network the box is on now, and never touches the others.
+# Each network the lanpulse monitoring machine has been on keeps its own device list (see collector/netswitch.py): this
+# script changes only the list of the network the lanpulse monitoring machine is on now, and never touches the others.
 # The dashboard's admin view does the same without a console (the "This network" card).
 # Uptime Kuma is stopped for a few seconds; the database is backed up first.
 set -euo pipefail
@@ -27,12 +27,12 @@ DB=$APP/uptime-kuma/kuma.db
 [ -f "$DB" ] || { echo "No Kuma database at $DB (open Kuma once and create the admin account first)"; exit 1; }
 
 q() { printf "%s" "$1" | sed "s/'/''/g"; }
-# the network the box is on now (netswitch.py); empty on boxes that haven't detected one yet
+# the network the lanpulse monitoring machine is on now (netswitch.py); empty on lanpulse monitoring machines that haven't detected one yet
 CUR=$(python3 -c "import json;print(json.load(open('$APP/config/networks.json')).get('current') or '')" 2>/dev/null || true)
 [[ "$CUR" =~ ^[a-z0-9]{1,20}$ ]] || CUR=""
 TAGQ="(SELECT id FROM tag WHERE name='lanpulse-network')"
 OTHER="(SELECT monitor_id FROM monitor_tag WHERE tag_id=$TAGQ AND value<>'$CUR')"   # other networks' monitors
-BOXM="(SELECT monitor_id FROM monitor_tag WHERE tag_id=$TAGQ AND value='box')"   # the box's own checks (netswitch.py)
+BOXM="(SELECT monitor_id FROM monitor_tag WHERE tag_id=$TAGQ AND value='box')"   # the lanpulse monitoring machine's own checks (netswitch.py)
 lit() { [ -z "$1" ] && echo NULL || echo "'$(q "$1")'"; }
 
 SQL=$(mktemp); trap 'rm -f "$SQL"' EXIT

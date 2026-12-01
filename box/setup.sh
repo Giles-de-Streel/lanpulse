@@ -1,5 +1,5 @@
 #!/bin/bash
-# lanpulse box setup. Tested on Linux Mint 22 (Ubuntu 24.04 base); written to work on any systemd
+# lanpulse monitoring machine setup. Tested on Linux Mint 22 (Ubuntu 24.04 base); written to work on any systemd
 # Linux with apt, dnf, zypper or pacman (Debian/Ubuntu/Mint, Fedora/RHEL, openSUSE, Arch).
 # Run from a checkout of the repo:  sudo box/setup.sh
 # Safe to re-run: it skips or refreshes whatever already exists.
@@ -80,7 +80,7 @@ EOF
 echo "== moving between networks (netswitch.py: on every connection change, and dashboard requests)"
 cat > /etc/systemd/system/lanpulse-network.service <<EOF
 [Unit]
-Description=lanpulse: notice which network the box is on and adapt to it
+Description=lanpulse: notice which network the lanpulse monitoring machine is on and adapt to it
 After=network-online.target docker.service
 Wants=network-online.target
 
@@ -115,7 +115,7 @@ EOF
 if [ -d /etc/NetworkManager/dispatcher.d ]; then
   cat > /etc/NetworkManager/dispatcher.d/90-lanpulse <<'EOF'
 #!/bin/sh
-# lanpulse: a connection came up or changed, so the box may be on a different network now
+# lanpulse: a connection came up or changed, so the lanpulse monitoring machine may be on a different network now
 case "$2" in
   up|down|dhcp4-change|connectivity-change) systemctl start --no-block lanpulse-network.service ;;
 esac
@@ -139,7 +139,7 @@ Nice=10
 WantedBy=multi-user.target
 EOF
 echo "== network tools for the dashboard's Tools page (ping, traceroute, DNS, ARP table...)"
-# Runs the tests from the box's own connection. Listens only on a Unix socket that the collector
+# Runs the tests from the lanpulse monitoring machine's own connection. Listens only on a Unix socket that the collector
 # container shares (it checks the administrator sign-in). Sandboxed: may read the system, writes only
 # its socket folder, and keeps just the raw-network rights that ping, traceroute and arp-scan need.
 cat > /etc/systemd/system/lanpulse-tools.service <<EOF
@@ -189,7 +189,7 @@ compose up -d
 compose restart lanpulse-web lanpulse-collector >/dev/null   # pick up new Caddyfile / collector code
 
 LP_HOST=${LANPULSE_HOSTNAME-lanpulse}         # LANPULSE_HOSTNAME= (empty) keeps the current name
-echo "== name on the network: http://${LP_HOST:-$(hostname)}.local:8080 works whatever address the box gets"
+echo "== name on the network: http://${LP_HOST:-$(hostname)}.local:8080 works whatever address the lanpulse monitoring machine gets"
 if [ -n "$LP_HOST" ] && [ "$(hostname)" != "$LP_HOST" ]; then
   OLD=$(hostname)
   hostnamectl set-hostname "$LP_HOST" 2>/dev/null || echo "$LP_HOST" > /etc/hostname
@@ -326,7 +326,7 @@ systemctl enable --now lanpulse-reboot-check.timer >/dev/null 2>&1
 echo "== heartbeat to an outside service (every 5 min, when LANPULSE_HEARTBEAT_URL is set)"
 cat > /etc/systemd/system/lanpulse-heartbeat.service <<EOF
 [Unit]
-Description=lanpulse: tell an outside service the box is alive
+Description=lanpulse: tell an outside service the lanpulse monitoring machine is alive
 After=network-online.target
 
 [Service]
@@ -358,7 +358,7 @@ echo "== done"
 docker ps --format '{{.Names}}  {{.Status}}'
 echo
 systemctl start lanpulse-network.service || true   # detect the current network now (adds the starter checks)
-# every address the box has (cable and Wi-Fi can both be connected); the main one (default route) first
+# every address the lanpulse monitoring machine has (cable and Wi-Fi can both be connected); the main one (default route) first
 MAIN=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}')
 ADDRS=$(ip -4 -o addr show scope global 2>/dev/null | grep -v -E ' (docker|br-|veth)' \
   | awk -v m="$MAIN" '{split($4,a,"/"); k=(a[1]==m)?"main":""; print k" "a[1]" ("$2")"}' | sort -r)
@@ -377,7 +377,7 @@ EOF
 grep -q '^KUMA_ADMIN_PASSWORD=' "$APP/.env" 2>/dev/null && \
   echo "  - Uptime Kuma itself (optional): http://$IP:3001, user admin, password: sudo grep KUMA_ADMIN_PASSWORD $APP/.env"
 cat <<EOF
-Moving the box to another network: just plug it in (or join Wi-Fi from the admin view). It notices,
+Moving the lanpulse monitoring machine to another network: just plug it in (or join Wi-Fi from the admin view). It notices,
 switches to that network's device list (a starter list the first time) and keeps each network's
 history and settings apart. See docs/moving-networks.md.
 EOF

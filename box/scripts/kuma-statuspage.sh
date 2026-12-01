@@ -2,7 +2,7 @@
 # Build (or rebuild) a public, read-only Uptime Kuma status page from the monitor groups.
 # This is the page the volunteer screen shows. No login needed to view it.
 #   sudo kuma-statuspage.sh ["Page title"] ["Description"]
-# Page URL: http://<box>:3001/status/dashboard
+# Page URL: http://<machine>:3001/status/dashboard
 # kuma-apply.sh calls this automatically, so the page always matches the monitors.
 # The title/description given here are saved to .env and reused on later runs.
 set -euo pipefail

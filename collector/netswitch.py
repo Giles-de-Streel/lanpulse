@@ -1,32 +1,32 @@
 #!/usr/bin/env python3
 """
-lanpulse netswitch: lets the box move between networks (home, office, church, a friend's house)
+lanpulse netswitch: lets the lanpulse monitoring machine move between networks (home, office, church, a friend's house)
 and adapt by itself. Runs on the host as root:
 
   - from NetworkManager whenever a connection comes up or changes (dispatcher script, setup.sh),
   - at the start of every netcheck run (every 10 minutes), as a safety net,
   - with --requests, from a systemd path unit, to carry out changes asked for in the dashboard.
 
-It never assumes the box is on a network it knows. Whenever the connection changes it gathers
+It never assumes the lanpulse monitoring machine is on a network it knows. Whenever the connection changes it gathers
 evidence: the router's MAC address and UPnP ID, the Wi-Fi name and access point, the access points
 heard nearby, the devices answering on the network, the address range, the DHCP domain and the public
 IP. Every known network is scored against that (score()). A known network is used again only when
 the evidence is strong and includes hardware (router, access point or several known devices); a Wi-Fi
 name or address range alone never counts. In-between evidence starts the network fresh and asks in
-the dashboard ("Is this <name>?"); the box keeps looking and settles it by itself if the evidence
+the dashboard ("Is this <name>?"); the lanpulse monitoring machine keeps looking and settles it by itself if the evidence
 becomes strong. Per network it keeps:
   - a name (shown as the dashboard title),
   - its own device list in Uptime Kuma (monitors tagged lanpulse-network=<id>; the other networks'
-    monitors are paused, not deleted, so their history is kept for when the box comes back),
+    monitors are paused, not deleted, so their history is kept for when the lanpulse monitoring machine comes back),
   - its own learned baselines (netcheck state: public IP, Wi-Fi access points, gateway uptime),
-  - the time periods the box spent there (speed-test "normal" and new-device detection use them),
+  - the time periods the lanpulse monitoring machine spent there (speed-test "normal" and new-device detection use them),
   - its own router login (kept by the collector in config/settings.json, keyed by network id),
   - its fingerprint: every piece of evidence seen there, with when it was first and last seen.
 
 On a network it hasn't seen before, it starts a small starter device list (router, internet, name
 lookups) and the dashboard's admin view offers to load or build the real one.
 
-Device discovery (NetAlertX) is pointed at whatever subnets the box is on, on every run.
+Device discovery (NetAlertX) is pointed at whatever subnets the lanpulse monitoring machine is on, on every run.
 
 Files:
   config/networks.json             networks and periods (root only, never served)
@@ -51,7 +51,7 @@ ALERTS = os.path.join(APP, "config", "alerts.json")     # alert switches from th
 NETALERTX_CONF = os.path.join(APP, "netalertx", "config", "app.conf")
 TAG = "lanpulse-network"
 SKIP_IFACES = ("lo", "docker", "br-", "veth", "virbr", "tun", "tap", "wg", "tailscale", "zt")
-MAX_SCAN_PREFIX = 22       # scan at most a /22 (1,024 addresses) around the box on big networks
+MAX_SCAN_PREFIX = 22       # scan at most a /22 (1,024 addresses) around the lanpulse monitoring machine on big networks
 MONITOR_TYPES = ("ping", "http", "port", "dns")
 
 
@@ -88,7 +88,7 @@ def read_json(path, default):
 
 
 # ------------------------------------------------------------------ observing the network
-# The box never assumes it is on a network it already knows. Each time the connection changes it
+# The lanpulse monitoring machine never assumes it is on a network it already knows. Each time the connection changes it
 # collects evidence (below) and scores every known network against it (score()). Only strong,
 # consistent evidence brings back a known network's device list and router login; weaker evidence
 # starts the network fresh and asks in the dashboard; no evidence means a new network.
@@ -179,7 +179,7 @@ def lp_env(name, default=""):
 
 
 def quick_observe(wait=20):
-    """What the box can see straight away: router, address range, adapter, Wi-Fi name and access point."""
+    """What the lanpulse monitoring machine can see straight away: router, address range, adapter, Wi-Fi name and access point."""
     deadline = time.time() + wait
     gw, dev = default_route()
     while not gw and time.time() < deadline:
@@ -196,7 +196,7 @@ def quick_observe(wait=20):
 
 
 def signature(o):
-    """Changes whenever the box might be somewhere else (not when only its own address changes)."""
+    """Changes whenever the lanpulse monitoring machine might be somewhere else (not when only its own address changes)."""
     return "|".join(str(o.get(k) or "") for k in ("gateway_mac", "gateway", "subnet", "interface", "ssid"))
 
 
@@ -206,7 +206,7 @@ def _clean_macs(macs, o):
 
 
 def neighbour_macs(o):
-    """Devices the box has talked to recently (kernel neighbour table): cheap, no scanning."""
+    """Devices the lanpulse monitoring machine has talked to recently (kernel neighbour table): cheap, no scanning."""
     _, out = run(["ip", "neigh", "show", "dev", o["interface"]])
     return _clean_macs(set(re.findall(r"lladdr ([0-9a-f:]{17})", out)), o)
 
@@ -226,7 +226,7 @@ def arp_sweep(o):
 
 def nearby_aps():
     """Wi-Fi access points heard strongly from here (their BSSIDs are fixed hardware addresses), even
-    when the box is on a cable: a good fingerprint of the place."""
+    when the lanpulse monitoring machine is on a cable: a good fingerprint of the place."""
     dev = wifi_iface()
     if not dev:
         return set()
@@ -323,7 +323,7 @@ def learn(n, o, now):
 
 
 def score(n, o):
-    """How sure are we that the box is on network n? Points for each piece of evidence that matches,
+    """How sure are we that the lanpulse monitoring machine is on network n? Points for each piece of evidence that matches,
     minus points for evidence that contradicts it. 'match' needs 60+ points AND at least one piece of
     hardware evidence (router, access point or several known devices): a Wi-Fi name or an address
     range alone is never enough, since 'NETGEAR' on 192.168.1.x is everywhere."""
@@ -414,7 +414,7 @@ def clean_name(s, fallback):
 # ------------------------------------------------------------------ NetAlertX (device discovery)
 
 def scan_targets():
-    """NetAlertX SCAN_SUBNETS entries for every subnet the box is on (big networks capped to a /22)."""
+    """NetAlertX SCAN_SUBNETS entries for every subnet the lanpulse monitoring machine is on (big networks capped to a /22)."""
     out, seen = [], set()
     for dev, a in addresses():
         net = a.network
@@ -585,8 +585,8 @@ class Kuma:
         self.tidy_groups()
 
     def ensure_box(self):
-        """Make the box's own service checks exist once, owned by the box. Copies that were on a
-        network's list (made before this, or pasted in) become the box's; extra copies are removed."""
+        """Make the lanpulse monitoring machine's own service checks exist once, owned by the lanpulse monitoring machine. Copies that were on a
+        network's list (made before this, or pasted in) become the lanpulse monitoring machine's; extra copies are removed."""
         t = self.tag_id()
         for url in BOX_URLS:
             ids = [i for (i,) in self.q("SELECT id FROM monitor WHERE type='http' AND url=? ORDER BY "
@@ -636,27 +636,28 @@ class Kuma:
 
 
 def starter_rows(cur):
-    """A first device list for a network the box hasn't seen before."""
+    """A first device list for a network the lanpulse monitoring machine hasn't seen before."""
     gw = cur["gateway"]
     return [{"group": "Network", "name": "Router", "type": "ping", "target": gw,
-             "description": "The router this box connects through"},
+             "description": "The router this lanpulse monitoring machine connects through"},
             {"group": "Network", "name": "Internet", "type": "ping", "target": "1.1.1.1",
              "description": "Reaching the internet (Cloudflare)"},
             {"group": "Network", "name": "Name lookups", "type": "dns", "target": f"example.com@{gw}",
              "description": "The router answers DNS"}]
 
 
-# The box's own services. They belong to the box, not to a network (tag value "box"): added by
+# The lanpulse monitoring machine's own services. They belong to the lanpulse monitoring machine, not to a network (tag value "box"): added by
 # themselves, they run on every network, and network device lists can't remove or duplicate them.
 BOX = "box"
-BOX_VERSION = 1          # bump when BOX_ROWS changes, so boxes already running pick it up
+BOX_VERSION = 2          # bump when BOX_ROWS changes, so lanpulse monitoring machines already running pick it up
+                         # (2: group renamed from "Monitoring box"; the old, now empty group is removed)
 BOX_ROWS = [
-    {"group": "Monitoring box", "name": "lanpulse dashboard", "type": "http", "target": "http://host.docker.internal:8080",
-     "description": "The dashboard on this box"},
-    {"group": "Monitoring box", "name": "NetAlertX (device finder)", "type": "http", "target": "http://host.docker.internal:20211",
-     "description": "Device finder on this box"},
-    {"group": "Monitoring box", "name": "Speedtest Tracker", "type": "http", "target": "http://host.docker.internal:8765",
-     "description": "Speed test history on this box"},
+    {"group": "lanpulse monitoring machine", "name": "lanpulse dashboard", "type": "http", "target": "http://host.docker.internal:8080",
+     "description": "The dashboard on this lanpulse monitoring machine"},
+    {"group": "lanpulse monitoring machine", "name": "NetAlertX (device finder)", "type": "http", "target": "http://host.docker.internal:20211",
+     "description": "Device finder on this lanpulse monitoring machine"},
+    {"group": "lanpulse monitoring machine", "name": "Speedtest Tracker", "type": "http", "target": "http://host.docker.internal:8765",
+     "description": "Speed test history on this lanpulse monitoring machine"},
 ]
 BOX_URLS = {r["target"] for r in BOX_ROWS}
 
@@ -738,9 +739,9 @@ def default_name(o):
 
 
 def legacy_setup(nets):
-    """Boxes set up before networks were tracked: turn what they already have (Uptime Kuma monitors,
+    """lanpulse monitoring machines set up before networks were tracked: turn what they already have (Uptime Kuma monitors,
     router login, learned Wi-Fi access points, NetAlertX's device list) into a known network with a
-    fingerprint. It is NOT assumed to be the network the box is on now: it has to win on evidence
+    fingerprint. It is NOT assumed to be the network the lanpulse monitoring machine is on now: it has to win on evidence
     like any other."""
     if nets.get("legacy_checked"):
         return
@@ -834,7 +835,7 @@ def publish(nets, online):
 
 
 def ensure(verbose=False):
-    """Work out which network the box is on and switch everything over if it changed.
+    """Work out which network the lanpulse monitoring machine is on and switch everything over if it changed.
     Returns the current network record (or None when offline)."""
     os.makedirs(CONF, exist_ok=True)
     with open(os.path.join(CONF, ".netswitch.lock"), "w") as lock:
@@ -941,7 +942,7 @@ def _ensure(verbose):
 
 
 def kuma_has_page():
-    """Whether Kuma has the status page the dashboard reads (a new box doesn't until the first sync)."""
+    """Whether Kuma has the status page the dashboard reads (a new lanpulse monitoring machine doesn't until the first sync)."""
     try:
         con = sqlite3.connect(f"file:{KUMA_DB}?mode=ro", uri=True, timeout=10)
         try:
@@ -954,7 +955,7 @@ def kuma_has_page():
 
 def sync_kuma(nets, base):
     """Run only the current network's devices in Uptime Kuma. Retried on later runs until it works
-    (for example when the Kuma admin account hasn't been created yet on a new box)."""
+    (for example when the Kuma admin account hasn't been created yet on a new lanpulse monitoring machine)."""
     nid = nets["current"]
     if nets.get("kuma_network") == nid and nets.get("box_monitors") == BOX_VERSION and kuma_has_page():
         return False
@@ -1150,10 +1151,10 @@ def handle_alerts(req, nets):
     if unwatch:
         nid = nets.get("current")
         if not nid:
-            return {"ok": False, "error": "The box hasn't worked out which network it is on yet. Try again in a minute."}
+            return {"ok": False, "error": "The lanpulse monitoring machine hasn't worked out which network it is on yet. Try again in a minute."}
         with Kuma() as k:                          # removing monitors needs Kuma stopped and started
             t = k.tag_id()
-            for u in unwatch:                      # only this network's own checks; the box's own stay
+            for u in unwatch:                      # only this network's own checks; the lanpulse monitoring machine's own stay
                 if k.q("SELECT 1 FROM monitor_tag WHERE monitor_id=? AND tag_id=? AND value=?", (int(u), t, nid)):
                     k.con.execute("DELETE FROM monitor WHERE id=? AND type<>'group'", (int(u),))
                     removed += 1
@@ -1165,7 +1166,7 @@ def handle_alerts(req, nets):
     if watch:
         nid = nets.get("current")
         if not nid:
-            return {"ok": False, "error": "The box hasn't worked out which network it is on yet. Try again in a minute."}
+            return {"ok": False, "error": "The lanpulse monitoring machine hasn't worked out which network it is on yet. Try again in a minute."}
         rows, err = validate_rows([{"group": "Devices", "name": str(w.get("name") or "").strip() or f"Device {w.get('ip')}",
                                     "type": "ping", "target": str(w.get("ip") or "").strip(),
                                     "description": str(w.get("description") or "")} for w in watch if isinstance(w, dict)])
@@ -1196,7 +1197,7 @@ def handle_alerts(req, nets):
 
 
 def x_display():
-    """(display, xauthority) of the X server driving the box's screen (the wall screen), or None."""
+    """(display, xauthority) of the X server driving the lanpulse monitoring machine's screen (the wall screen), or None."""
     rc, out = run(["ps", "-eo", "args"], timeout=10)
     for line in out.splitlines():
         a = line.split()
@@ -1222,10 +1223,10 @@ def backlights():
 
 
 def handle_display(req):
-    """{"on": false}: turn the box's screen off until a key is pressed; {"on": true}: back on.
+    """{"on": false}: turn the lanpulse monitoring machine's screen off until a key is pressed; {"on": true}: back on.
 
     A laptop panel is darkened by setting its backlight to 0 rather than with DPMS: on the Intel
-    test box `xset dpms force off` sometimes froze the whole machine (the graphics driver never came
+    test lanpulse monitoring machine `xset dpms force off` sometimes froze the whole machine (the graphics driver never came
     back), while the backlight is just a dimmer and leaves the graphics alone. Only a screen without
     a backlight (an external monitor) falls back to DPMS."""
     bl = backlights()
@@ -1254,7 +1255,7 @@ def handle_display(req):
         return {"ok": True}
     x = x_display()
     if not x:
-        return {"ok": False, "error": "The box's screen isn't running an X display (Wayland or no screen), so it can't be put to sleep from here"}
+        return {"ok": False, "error": "The lanpulse monitoring machine's screen isn't running an X display (Wayland or no screen), so it can't be put to sleep from here"}
     env = {**os.environ, "DISPLAY": x[0], "XAUTHORITY": x[1]}
     if req.get("on"):
         steps = [["xset", "dpms", "force", "on"], ["xset", "s", "off", "-dpms", "s", "noblank"]]
@@ -1303,7 +1304,7 @@ def handle(req):
         publish(nets, True)
         return {"ok": True, "monitors": len(rows)}
     if kind == "forget":
-        # Forgetting the network the box is on now makes it start over: the next look at the network
+        # Forgetting the network the lanpulse monitoring machine is on now makes it start over: the next look at the network
         # (connection change, restart, or the 10-minute check) treats it as never seen before.
         nid = req.get("network")
         if nid not in nets["networks"]:
@@ -1356,7 +1357,7 @@ def handle(req):
     if kind == "wifi_scan":
         dev = wifi_iface()
         if not dev:
-            return {"ok": False, "error": "This box has no Wi-Fi adapter"}
+            return {"ok": False, "error": "This lanpulse monitoring machine has no Wi-Fi adapter"}
         rc, out = run(["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,CHAN", "device", "wifi", "list",
                        "ifname", dev, "--rescan", "yes"], timeout=40)
         if rc != 0:
@@ -1375,7 +1376,7 @@ def handle(req):
         dev = wifi_iface()
         ssid, pw = str(req.get("ssid") or ""), str(req.get("password") or "")
         if not dev:
-            return {"ok": False, "error": "This box has no Wi-Fi adapter"}
+            return {"ok": False, "error": "This lanpulse monitoring machine has no Wi-Fi adapter"}
         if not ssid or len(ssid) > 32 or len(pw) > 63 or "\n" in ssid + pw:
             return {"ok": False, "error": "Check the network name and password"}
         cmd = ["nmcli", "--wait", "40", "device", "wifi", "connect", ssid, "ifname", dev]

@@ -128,7 +128,7 @@ def kuma_history(items):
 
 
 def _boot_time():
-    """Machine boot time (epoch). Containers share the host kernel, so this is the box's boot."""
+    """Machine boot time (epoch). Containers share the host kernel, so this is the lanpulse monitoring machine's boot."""
     try:
         for line in open("/proc/stat"):
             if line.startswith("btime "):
@@ -151,8 +151,8 @@ _boot_checked = {"done": False}
 
 
 def note_boot(state):
-    """Once per collector start: if the box rebooted since last time, add a timeline entry saying how
-    long monitoring was paused (the box can't watch anything while it is off or restarting, so a
+    """Once per collector start: if the lanpulse monitoring machine rebooted since last time, add a timeline entry saying how
+    long monitoring was paused (the lanpulse monitoring machine can't watch anything while it is off or restarting, so a
     reboot, crash or power cut otherwise leaves only a silent gap in the history)."""
     if _boot_checked["done"]:
         return False
@@ -170,7 +170,7 @@ def note_boot(state):
     msg = (f"monitoring paused for about {max(1, round(gap / 60))} min" if gap else "monitoring paused") + \
           (" (it was off for a while: power cut or switched off?)" if long_off else "")
     state["events"].append({"t": datetime.datetime.fromtimestamp(bt, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                            "id": "box-boot", "name": "Monitoring box", "s": "restart", "from": "up",
+                            "id": "box-boot", "name": "lanpulse monitoring machine", "s": "restart", "from": "up",
                             "kind": "boot", "gap_s": gap, "msg": msg})
     return True
 
@@ -186,8 +186,8 @@ def track_changes(snap):
     changed = note_boot(state)
     net = (snap.get("extras") or {}).get("network") or {}
     if net.get("id") and state.get("network") != net["id"]:
-        if state.get("network"):                   # the box was moved to another network
-            state["events"].append({"t": now, "id": "box-network", "name": "Monitoring box", "s": "moved",
+        if state.get("network"):                   # the lanpulse monitoring machine was moved to another network
+            state["events"].append({"t": now, "id": "box-network", "name": "lanpulse monitoring machine", "s": "moved",
                                     "from": "up", "kind": "network", "msg": f"now on {net.get('name') or net['id']}"
                                     + (f" ({net['subnet']})" if net.get("subnet") else "")})
             state["last"] = {}                     # the other network's statuses don't carry over
@@ -221,7 +221,7 @@ def history(snap, log=print):
         changes = []
     # Refresh every EVERY seconds, or on every cycle while there's nothing yet (e.g. just after boot,
     # when Uptime Kuma is still starting and the snapshot has no Kuma items).
-    # Also straight away when the device list changes (the box moved network, or a list was loaded).
+    # Also straight away when the device list changes (the lanpulse monitoring machine moved network, or a list was loaded).
     items = [i for g in snap.get("groups", []) for i in g["items"]]
     ids = sorted(i["id"] for i in items if i["id"].startswith("kuma-"))
     if time.time() - _cache["at"] > EVERY or not _cache["data"] or ids != _cache.get("ids"):

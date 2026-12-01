@@ -1,5 +1,5 @@
 #!/bin/bash
-# Restore a lanpulse backup onto this box (after box/setup.sh has installed everything):
+# Restore a lanpulse backup onto this lanpulse monitoring machine (after box/setup.sh has installed everything):
 #   sudo /opt/monitor/scripts/restore.sh monitor-data-YYYYMMDD-HHMM.tgz
 #   sudo /opt/monitor/scripts/restore.sh monitor-data-YYYYMMDD-HHMM.tgz.age key.txt    (off-site copy)
 # Brings back device history and names, Uptime Kuma (monitors, alerts), NetAlertX, Speedtest history,
@@ -36,4 +36,4 @@ chmod 700 config; chmod 600 .env lanpulse.env 2>/dev/null || true
 echo "== starting the containers"
 docker compose up -d
 echo "Done. The dashboard is back within a minute or two: http://$(hostname).local:8080"
-echo "If this box has a different network card, its own entry in NetAlertX will show as a new device once."
+echo "If this lanpulse monitoring machine has a different network card, its own entry in NetAlertX will show as a new device once."

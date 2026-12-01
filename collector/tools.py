@@ -2,7 +2,7 @@
 """lanpulse: hands-on network tools (ping, traceroute, DNS lookups, neighbour/ARP table, port checks…)
 for the dashboard's Tools page (?view=tools).
 
-Runs on the box itself (systemd lanpulse-tools.service), so every test is made from the box's own
+Runs on the lanpulse monitoring machine itself (systemd lanpulse-tools.service), so every test is made from the lanpulse monitoring machine's own
 network connection, the same one the monitoring uses, not from inside a container. It listens ONLY
 on a Unix socket ($APP/tools-run/tools.sock, mode 600, root). The collector container reaches it
 through that socket (anyone on the local network may use the Tools page); nothing is opened on the network.
@@ -204,7 +204,7 @@ def t_addresses(r):
 
 # ------------------------------------------------------------------ tools done in Python
 def py_neighbours(r, out):
-    """The box's neighbour table (ARP for IPv4, NDP for IPv6): which address is at which MAC."""
+    """The lanpulse monitoring machine's neighbour table (ARP for IPv4, NDP for IPv6): which address is at which MAC."""
     fam = [] if r.get("family") == "all" else (family(r) or ["-4"])
     p = subprocess.run([which("ip"), *fam, "-j", "neigh", "show"], capture_output=True, text=True, timeout=10)
     try:
@@ -433,7 +433,7 @@ def start(req):
     if tid not in TOOLS:
         raise Bad("Unknown tool.")
     if not available(tid):
-        raise Bad("That tool isn't installed on this box (box/setup.sh installs it).")
+        raise Bad("That tool isn't installed on this lanpulse monitoring machine (box/setup.sh installs it).")
     prune()
     with RUNS_LOCK:
         if running() >= MAX_RUNNING:

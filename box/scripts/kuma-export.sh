@@ -3,7 +3,7 @@
 # made in the web UI can be saved back to the repo.
 #   sudo kuma-export.sh > monitors/<site>.csv
 # Only ping/http/port/dns monitors are exported; other types are listed as comments.
-# Exports the device list of the network the box is on now (the running monitors).
+# Exports the device list of the network the lanpulse monitoring machine is on now (the running monitors).
 set -euo pipefail
 DB=${APP:-/opt/monitor}/uptime-kuma/kuma.db
 echo "group,name,type,target,description"

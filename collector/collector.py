@@ -39,7 +39,7 @@ STATUS = {0: "down", 1: "up", 2: "pending", 3: "maintenance"}
 
 
 class KumaSetup(RuntimeError):
-    """Uptime Kuma is running but nobody has created its admin account yet (a new box)."""
+    """Uptime Kuma is running but nobody has created its admin account yet (a new lanpulse monitoring machine)."""
 
 
 def source_uptime_kuma():
@@ -403,9 +403,9 @@ SETTINGS = os.path.join(CONFIG_DIR, "settings.json")
 
 # ---------------------------------------------------------------------- Alerts page (?view=alerts)
 # One list of everything that can send a phone alert, each with an on/off switch:
-#   - Uptime Kuma monitors (watched devices, the starter checks, the box's own services): switched
+#   - Uptime Kuma monitors (watched devices, the starter checks, the lanpulse monitoring machine's own services): switched
 #     on the host by netswitch.py (it attaches or removes Kuma's notifications; list in alerts.json)
-#   - lanpulse's own alerts (network health checks, the box's disk/power, new devices): alerts.py
+#   - lanpulse's own alerts (network health checks, the lanpulse monitoring machine's disk/power, new devices): alerts.py
 #     reads the switches from alerts.json
 #   - devices on the network that aren't watched yet: switching one on starts watching it (ping)
 ALERTS_FILE = os.path.join(CONFIG_DIR, "alerts.json")
@@ -488,7 +488,7 @@ def save_settings(s):
 
 
 def current_network():
-    """The network the box is on now, from data/network.json (written by netswitch.py on the host)."""
+    """The network the lanpulse monitoring machine is on now, from data/network.json (written by netswitch.py on the host)."""
     try:
         n = json.load(open(os.path.join(os.environ.get("PUBLISH_FILE_DIR", "/data"), "network.json")))
         return n if n.get("id") else None
@@ -514,10 +514,10 @@ def _in_subnet(url, subnet):
 
 
 def router_config():
-    """Router settings for the network the box is on now. Each network keeps its own login
+    """Router settings for the network the lanpulse monitoring machine is on now. Each network keeps its own login
     (config/settings.json "routers", saved from the dashboard), so a login saved at one site is
     never tried against another site's router. lanpulse.env's ROUTER_* is a fallback, used only
-    while the box is on the subnet that address belongs to."""
+    while the lanpulse monitoring machine is on the subnet that address belongs to."""
     s = load_settings()
     net = current_network()
     nid = net["id"] if net else None
@@ -529,8 +529,8 @@ def router_config():
         pass
     routers, dirty = s.setdefault("routers", {}), False
     if old and meta.get("legacy_id"):
-        # older boxes kept one login: it belongs to the previous setup's network (netswitch.py), which
-        # is used only if the evidence says the box is on it, never just because it was there first
+        # older lanpulse monitoring machines kept one login: it belongs to the previous setup's network (netswitch.py), which
+        # is used only if the evidence says the lanpulse monitoring machine is on it, never just because it was there first
         routers.setdefault(meta["legacy_id"], old)
         s.pop("router")
         old, dirty = None, True
@@ -727,7 +727,7 @@ SOURCES = {"uptime-kuma": source_uptime_kuma, "netcheck": source_netcheck, "rout
 # A publisher receives the finished snapshot (dict) and its JSON bytes.
 
 def publish_file(snap, body):
-    """Always on: writes data/snapshot.json for the dashboard served by the box."""
+    """Always on: writes data/snapshot.json for the dashboard served by the lanpulse monitoring machine."""
     d = os.environ.get("PUBLISH_FILE_DIR", "/data")
     os.makedirs(d, exist_ok=True)
     tmp = os.path.join(d, ".snapshot.json.tmp")
@@ -772,7 +772,7 @@ SOURCE_LABELS = {"uptime-kuma": "device and service checks", "netcheck": "networ
 
 
 def boot_time():
-    """When the box last started (/proc/stat is the host kernel's, also inside this container)."""
+    """When the lanpulse monitoring machine last started (/proc/stat is the host kernel's, also inside this container)."""
     try:
         for line in open("/proc/stat"):
             if line.startswith("btime "):
@@ -826,7 +826,7 @@ def utilization_item(snap):
 
 
 def still_checking(snap):
-    """What's still being checked for the first time since the box started or moved to this network.
+    """What's still being checked for the first time since the lanpulse monitoring machine started or moved to this network.
     Until those first scans finish the dashboard says 'loading', not 'everything is working'.
     Network health results from before then are shown as being re-checked."""
     net_since = (snap["extras"].get("network") or {}).get("since")
@@ -910,17 +910,17 @@ def build_snapshot():
             health = {"name": "Network health", "items": []}
             snap["groups"].append(health)
         health["items"].append(util)
-    try:                                           # the box's own power (laptop battery) and disk space
+    try:                                           # the lanpulse monitoring machine's own power (laptop battery) and disk space
         import boxhealth
         bh = boxhealth.items()
         if bh:
-            grp = next((g for g in snap["groups"] if g["name"] == "Monitoring box"), None)
+            grp = next((g for g in snap["groups"] if g["name"] in ("lanpulse monitoring machine", "Monitoring box")), None)
             if grp is None:
-                grp = {"name": "Monitoring box", "items": []}
+                grp = {"name": "lanpulse monitoring machine", "items": []}
                 snap["groups"].insert(0, grp)
             grp["items"] += bh
     except Exception as e:
-        log(f"box health: {e}")
+        log(f"lanpulse monitoring machine health: {e}")
     snap["checking"] = still_checking(snap)
     counts = {}
     for g in snap["groups"]:
@@ -976,7 +976,7 @@ def attach_links(snap):
 
 # ---------------------------------------------------------------------- settings API
 # A tiny local API the dashboard uses to set up things like the router login, so nobody needs a
-# console. Served only on the box (Caddy forwards /api/* to it, from private addresses only).
+# console. Served only on the lanpulse monitoring machine (Caddy forwards /api/* to it, from private addresses only).
 # Rules: every change needs an administrator sign-in (the password is created in the dashboard on
 # first use and stored only as a salted PBKDF2 hash); saved router passwords are write-only (never
 # sent back); changing the router type or address clears the saved password unless a new one is
@@ -1083,7 +1083,7 @@ def router_error(e, cfg):
     if any(w in low for w in ("password", "credential", "unauthori", "login fail", "invalid user", "auth")):
         return "Wrong username or password: the router refused the login.", "password"
     if "timed out" in low or "timeout" in low:
-        return f"No answer from {cfg['url']}. Check the address, and that the box is on the router's network.", "url"
+        return f"No answer from {cfg['url']}. Check the address, and that the lanpulse monitoring machine is on the router's network.", "url"
     if "refused" in low:
         return f"Nothing is answering at {cfg['url']}. Check the address (http or https?).", "url"
     if "name or service" in low or "nodename" in low or "getaddrinfo" in low:
@@ -1133,7 +1133,7 @@ def detect_router(gw):
     return kind
 
 
-# Hands-on network tools (ping, traceroute, DNS, ARP table…) run on the box itself by
+# Hands-on network tools (ping, traceroute, DNS, ARP table…) run on the lanpulse monitoring machine itself by
 # collector/tools.py (lanpulse-tools.service). It listens only on a Unix socket shared with this
 # container; this API passes requests through. No sign-in: anyone on the local network may run the
 # tests (Caddy refuses /api/* from outside private addresses); the service limits what can run.
@@ -1155,7 +1155,7 @@ def tools_call(req):
             buf += chunk
         return json.loads(buf or b"{}")
     except (OSError, ValueError):
-        return {"error": "The tools service isn't running on the box. Run box/setup.sh on the box to install it.",
+        return {"error": "The tools service isn't running on the lanpulse monitoring machine. Run box/setup.sh on the lanpulse monitoring machine to install it.",
                 "missing": True}
     finally:
         c.close()
@@ -1382,16 +1382,16 @@ class SettingsAPI(BaseHTTPRequestHandler):
                     return self._send(400, {"error": res.get("error") or "Couldn't change that", **alerts_overview()})
                 WAKE.set()                           # rebuild the snapshot so the dashboard follows the switches
             return self._send(200, {"ok": True, **alerts_overview()})
-        if path == "/api/display":                           # the box's own screen: sleep until a key is pressed
-            # only from the wall screen on the box itself (it reaches Caddy through Docker's gateway or
+        if path == "/api/display":                           # the lanpulse monitoring machine's own screen: sleep until a key is pressed
+            # only from the wall screen on the lanpulse monitoring machine itself (it reaches Caddy through Docker's gateway or
             # loopback), or by a signed-in administrator; another computer's Sleep button just blanks that browser
             ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
             from_box = ip.startswith("127.") or ip == "::1" or bool(re.fullmatch(r"172\.(1[6-9]|2\d|3[01])\.\d+\.1", ip))
             if not (from_box or self._signed_in()):
-                return self._send(403, {"error": "Only the box's own screen can be put to sleep from here"})
+                return self._send(403, {"error": "Only the lanpulse monitoring machine's own screen can be put to sleep from here"})
             res = host_request({"type": "display", "on": bool(req.get("on"))}, wait=15)
             if res is None:
-                return self._send(504, {"error": "The box didn't answer in time"})
+                return self._send(504, {"error": "The lanpulse monitoring machine didn't answer in time"})
             return self._send(200 if res.get("ok") else 400, res)
         if path in ("/api/tools/run", "/api/tools/poll", "/api/tools/stop"):   # no sign-in needed
             res = tools_call({**req, "op": path.rsplit("/", 1)[1]})
@@ -1403,7 +1403,7 @@ class SettingsAPI(BaseHTTPRequestHandler):
         action = req.get("action", "save")
         nid = (current_network() or {}).get("id")
         if not nid:
-            return self._send(409, {"error": "The box hasn't worked out which network it is on yet. Try again in a minute."})
+            return self._send(409, {"error": "The lanpulse monitoring machine hasn't worked out which network it is on yet. Try again in a minute."})
         if action == "remove":
             s = load_settings()
             s.setdefault("routers", {})[nid] = {"type": "none"}

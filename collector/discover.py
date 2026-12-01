@@ -6,7 +6,7 @@ identify.py runs this during its pass (as root). For about 8 seconds it:
       WiZ bulbs (UDP 38899), Yeelight bulbs (UDP 1982), LIFX bulbs (UDP 56700),
       WS-Discovery (UDP 3702: Windows PCs, network printers and scanners, ONVIF IP cameras with maker/model)
   - listens for Tuya / Smart Life devices, which broadcast "I'm here" every few seconds (UDP 6666/6667)
-Replies are read with a packet socket, like dhcpsniff.py, so the box's firewall needs no new openings.
+Replies are read with a packet socket, like dhcpsniff.py, so the lanpulse monitoring machine's firewall needs no new openings.
 Only status questions are sent: nothing here changes a device's settings.
 
 run() -> {ip: {"clues": [...], "cands": [(rank, label), ...]}}; ranks use identify.py's scale (lower = surer).

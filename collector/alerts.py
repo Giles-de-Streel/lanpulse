@@ -1,13 +1,13 @@
 """lanpulse: phone alerts (ntfy) for what Uptime Kuma doesn't watch.
-(Also the box's own power and disk tiles from boxhealth.py.)
+(Also the lanpulse monitoring machine's own power and disk tiles from boxhealth.py.)
 
 Uptime Kuma already pushes an alert when one of its monitors (dashboard, router, internet, name
-lookups, watched devices) stops responding. This adds the box's own network health checks and new
+lookups, watched devices) stops responding. This adds the lanpulse monitoring machine's own network health checks and new
 devices, sent to the same ntfy topic(s) Kuma uses:
   - a network check turns red ("down"), or the extra-DHCP-server check turns amber: alert, then
     "back to normal" when it recovers
   - a device joins the network for the first time: one message listing the new devices
-Nothing is sent while the box is starting up or still on its first checks, and on the very first
+Nothing is sent while the lanpulse monitoring machine is starting up or still on its first checks, and on the very first
 run everything already there counts as known (no flood of old news). State lives in /config,
 which is never served.
 """
