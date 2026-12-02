@@ -35,5 +35,5 @@ rm -f uptime-kuma/kuma.db-wal uptime-kuma/kuma.db-shm
 chmod 700 config; chmod 600 .env lanpulse.env 2>/dev/null || true
 echo "== starting the containers"
 docker compose up -d
-echo "Done. The dashboard is back within a minute or two: https://$(hostname).local:8443"
+echo "Done. The dashboard is back within a minute or two: https://$(hostname).local"
 echo "If the lanpulse machine has a different network card, its own entry in NetAlertX will show as a new device once."

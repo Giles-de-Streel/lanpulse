@@ -1,8 +1,12 @@
 # HTTPS on the lanpulse machine
 
-The dashboard is served over HTTPS at `https://lanpulse.local:8443` (or `https://<address>:8443`), so the
+The dashboard is served over HTTPS at `https://lanpulse.local` (or `https://<address>`), so the
 administrator password, router logins and Wi-Fi passwords typed into it are encrypted on the network.
-A browser on the local network that opens `http://...:8080` is sent there automatically.
+A browser on the local network that opens any `http://` address of it (`http://lanpulse`, `http://lanpulse.local`,
+`http://192.168.1.50:8080`, ...) is sent to `https://` automatically. Port 8443 also works, for old bookmarks.
+
+The lanpulse machine doesn't send HSTS (the header that makes browsers refuse plain HTTP forever): with a
+private certificate it would turn the one-time warning into an error that can't be clicked past.
 
 It needs no domain name, no DNS records, no internet access and no open ports, so it keeps working when
 the lanpulse machine moves to another network.
@@ -14,8 +18,8 @@ the lanpulse machine moves to another network.
 - A certificate is made on demand for whatever name or address the dashboard is opened by:
   `lanpulse.local`, `192.168.1.50`, a new address on a new network. Certificates last 12 hours and
   renew by themselves.
-- Caddy only makes certificates for `.local` names, `localhost` and private addresses (10.x, 172.16-31.x,
-  192.168.x, 169.254.x). A browser opening the dashboard by IP address sends no name; it gets the
+- Caddy only makes certificates for local names (a bare name like `lanpulse`, `.local`, `.lan`, `.home`,
+  `.home.arpa`, `.internal`) and private addresses (10.x, 172.16-31.x, 192.168.x, 169.254.x). A browser opening the dashboard by IP address sends no name; it gets the
   certificate for `LANPULSE_TLS_NAME` (`<hostname>.local`, set by `setup.sh` in `/opt/monitor/.env`).
 - Not redirected to HTTPS: `localhost` (the wall screen), Uptime Kuma's own check of the dashboard, and
   public names reached through a tunnel (Cloudflare Tunnel, `tailscale serve`), which bring their own HTTPS.
@@ -27,7 +31,7 @@ addresses), so each browser warns the first time ("Your connection is not privat
 still encrypted. Choose *Advanced* then *Proceed*, or remove the warning for good by trusting the
 lanpulse certificate on that device:
 
-1. Download `https://lanpulse.local:8443/lanpulse-ca.crt` (accept the warning once to get it).
+1. Download `https://lanpulse.local/lanpulse-ca.crt` (accept the warning once to get it).
 2. Install it as a trusted certificate authority:
    - **Windows:** open the file, *Install Certificate*, *Local Machine*, *Trusted Root Certification Authorities*.
    - **macOS:** open it in Keychain Access, then set *When using this certificate* to *Always Trust*.

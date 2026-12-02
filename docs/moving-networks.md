@@ -65,7 +65,7 @@ In the admin view's "This network" card:
 The lanpulse machine gets whatever address the new network's DHCP hands out. `setup.sh` names it `lanpulse` and
 runs mDNS (Avahi), so from a phone or PC on the same network open:
 
-    https://lanpulse.local:8443
+    https://lanpulse.local
 
 (`http://lanpulse.local:8080` moves there. See [https.md](https.md) for the one-time browser warning.)
 

@@ -9,7 +9,7 @@
 │  lanpulse-collector ── every 30 s: SOURCES → snapshot → PUBLISHERS                      │
 │        │ file publisher                          └── http / gist / … (optional, cloud)  │
 │        ▼                                                                                │
-│  data/snapshot.json ◄── lanpulse-web (Caddy) :8443 HTTPS, :8080 serves web/ + data/     │
+│  data/snapshot.json ◄── lanpulse-web (Caddy) :443 HTTPS (:80/:8080) serves web/ + data/ │
 │                                                                                         │
 │  NetAlertX :20211 (device discovery)   Speedtest Tracker :8765 (ISP speed history)      │
 │  lanpulse-tools.service (host) ◄─Unix socket─ collector /api/tools: Tools page tests    │

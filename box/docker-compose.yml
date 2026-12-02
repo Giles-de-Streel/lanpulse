@@ -74,7 +74,7 @@ services:
       - ./tools-run:/tools:z          # socket of the network tools service on the lanpulse machine (Tools page)
     depends_on: [uptime-kuma]
 
-  # lanpulse dashboard: the web app plus live data (http://<host>:8080, https://<host>:8443)
+  # lanpulse dashboard: the web app plus live data (https://<host>; http on 80 and 8080 moves there, 8443 also works)
   # HTTPS uses Caddy's own private CA, kept in caddy-data/ (backed up, so devices that trust it keep working)
   lanpulse-web:
     image: caddy:2.11.9-alpine
@@ -82,6 +82,8 @@ services:
     restart: unless-stopped
     logging: *logging
     ports:
+      - "80:80"
+      - "443:443"
       - "8080:80"
       - "8443:443"
     environment:
