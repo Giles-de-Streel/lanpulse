@@ -72,17 +72,30 @@ services:
       - ./uptime-kuma:/kuma:ro,z      # read-only: maps monitors to IPs for router link info
       - ./config:/config:z            # settings saved from the dashboard (router login); never served
       - ./tools-run:/tools:z          # socket of the network tools service on the lanpulse machine (Tools page)
+      - ./caddy:/caddy:ro,z           # the web server's two configs, loaded when HTTPS is switched on/off
+      - ./caddy-ctl:/ctl:z            # the web server's admin socket and the saved HTTPS on/off choice
     depends_on: [uptime-kuma]
 
-  # lanpulse dashboard: the web app plus live data (http://<host>:8080)
+  # lanpulse dashboard: the web app plus live data (http://<host> and :8080).
+  # HTTPS is off until it's switched on in the admin view: then https://<host> (and :8443), with Caddy's own
+  # private CA kept in caddy-data/ (backed up, so devices that trust it keep working). The choice is
+  # saved as caddy-ctl/https-on, so it survives restarts.
   lanpulse-web:
     image: caddy:2.11.9-alpine
     container_name: lanpulse-web
     restart: unless-stopped
     logging: *logging
     ports:
+      - "80:80"
+      - "443:443"
       - "8080:80"
+      - "8443:443"
+    command: ["sh", "-c", "rm -f /ctl/admin.sock; f=http; [ -f /ctl/https-on ] && f=https; exec caddy run --config /etc/caddy/$$f.caddy --adapter caddyfile"]
+    environment:
+      - LANPULSE_TLS_NAME=${LANPULSE_TLS_NAME:-lanpulse.local}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro,z
+      - ./caddy:/etc/caddy:ro,z
+      - ./caddy-ctl:/ctl:z
       - ./web:/srv/www:ro,z
       - ./data:/srv/data:ro,z
+      - ./caddy-data:/data:z
