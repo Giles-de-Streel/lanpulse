@@ -36,8 +36,8 @@ compose_ok || { echo "!! docker compose is missing; install it and re-run"; exit
 PY=$(command -v python3)
 
 echo "== stack -> $APP"
-mkdir -p "$APP"/scripts "$APP"/data "$APP"/web "$APP"/collector "$APP"/config/requests "$APP"/config/networks "$APP"/tools-run
-chmod 700 "$APP"/config "$APP"/config/requests "$APP"/config/networks "$APP"/tools-run
+mkdir -p "$APP"/scripts "$APP"/data "$APP"/web "$APP"/collector "$APP"/config/requests "$APP"/config/networks "$APP"/tools-run "$APP"/caddy-data
+chmod 700 "$APP"/config "$APP"/config/requests "$APP"/config/networks "$APP"/tools-run "$APP"/caddy-data   # caddy-data: the HTTPS CA key
 install -m 644 "$BOX/docker-compose.yml" "$BOX/Caddyfile" "$APP/"
 install -m 755 "$BOX"/scripts/*.sh "$APP/scripts/"
 rm -rf "$APP"/web/* && cp -r "$REPO"/web/. "$APP/web/"
@@ -197,6 +197,12 @@ if [ -n "$LP_HOST" ] && [ "$(hostname)" != "$LP_HOST" ]; then
   grep -q "^127\.0\.1\.1" /etc/hosts || echo "127.0.1.1 $LP_HOST" >> /etc/hosts
   echo "renamed $OLD -> $LP_HOST"
 fi
+# HTTPS: the name on the certificate for browsers that open the dashboard by IP address (they send no name)
+TLS_NAME="$(hostname).local"
+if ! grep -qx "LANPULSE_TLS_NAME=$TLS_NAME" "$APP/.env"; then
+  sed -i '/^LANPULSE_TLS_NAME=/d' "$APP/.env"; echo "LANPULSE_TLS_NAME=$TLS_NAME" >> "$APP/.env"
+  (cd "$APP" && compose up -d lanpulse-web >/dev/null)
+fi
 # <name>.local answers with the IPv4 address only. Many ISPs (5G home internet especially) give
 # devices public IPv6 addresses; if lanpulse.local resolves to one, the browser treats the page as a
 # public site and blocks its own files from the private IPv4 address, and Caddy refuses /api.
@@ -224,11 +230,11 @@ if command -v ufw >/dev/null; then      # rules only take effect if ufw is enabl
   ufw allow ssh >/dev/null
   ufw allow 5353/udp >/dev/null         # mDNS, so <name>.local can be found
   for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
-    for p in 3001 8080 20211 8765; do ufw allow from $net to any port $p proto tcp >/dev/null; done
+    for p in 3001 8080 8443 20211 8765; do ufw allow from $net to any port $p proto tcp >/dev/null; done
   done
 elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
   for svc in ssh mdns; do firewall-cmd -q --permanent --add-service=$svc || true; done
-  for p in 3001 8080 20211 8765; do firewall-cmd -q --permanent --add-port=$p/tcp || true; done
+  for p in 3001 8080 8443 20211 8765; do firewall-cmd -q --permanent --add-port=$p/tcp || true; done
   firewall-cmd -q --reload || true
 else
   echo "   no ufw/firewalld running: nothing to open"
@@ -370,8 +376,9 @@ ADDRS=$(ip -4 -o addr show scope global 2>/dev/null | grep -v -E ' (docker|br-|v
   | awk -v m="$MAIN" '{split($4,a,"/"); k=(a[1]==m)?"main":""; print k" "a[1]" ("$2")"}' | sort -r)
 IP=${MAIN:-$(echo "$ADDRS" | awk 'NR==1{print $2}')}
 KUMA_USERS=$(python3 -c "import sqlite3;print(sqlite3.connect('file:$APP/uptime-kuma/kuma.db?mode=ro',uri=True).execute('select count(*) from user').fetchone()[0])" 2>/dev/null || echo 0)
-echo "Dashboard:  http://$(hostname).local:8080   (works on any network)"
-echo "$ADDRS" | while read -r k a i; do [ -n "$a" ] && echo "            http://$a:8080   $i${k:+, $k connection}"; done
+echo "Dashboard:  https://$(hostname).local:8443   (works on any network; http://...:8080 moves there)"
+echo "$ADDRS" | while read -r k a i; do [ -n "$a" ] && echo "            https://$a:8443   $i${k:+, $k connection}"; done
+echo "            Browsers warn until a device trusts the lanpulse certificate: https://$(hostname).local:8443/lanpulse-ca.crt"
 echo
 echo "Next:"
 [ "$KUMA_USERS" = "0" ] && echo "  - open http://$IP:3001 and create the Uptime Kuma admin account (the automatic setup didn't finish)"

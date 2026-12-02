@@ -170,7 +170,7 @@ function renderClock(x) {
   const t = x.time;
   measurePcOffset().then(() => {
     const box = t?.box_offset_ms;                       // + means the lanpulse machine is behind internet time
-    const fromBox = location.port === "8080" || !onPages;
+    const fromBox = ["8080", "8443"].includes(location.port) || !onPages;
     // the wall screen: the viewing device IS the lanpulse machine, so one row covers both
     const onBox = fromBox && /^(localhost|127\.|\[?::1\]?$)/.test(location.hostname);
     const name = boxName(x.box);
@@ -1357,7 +1357,7 @@ function renderNetwork() {
       ${how}
       <li>Connected by ${n.kind === "Wi-Fi" ? `<b>Wi-Fi</b>${n.ssid ? ` (${esc(n.ssid)})` : ""}` : "<b>cable</b>"} on ${esc(n.interface || "?")}: address ${esc(n.address || "?")}, network ${esc(n.subnet || "?")}, router ${esc(n.gateway || "?")}</li>
       <li>Here since ${esc(when(n.since))}${n.visits > 1 ? ` · visit ${n.visits}` : ""} · first seen ${esc(when(n.first_seen))}</li>
-      <li>Find the lanpulse machine from any network at <a href="http://${esc(NET.hostname || "lanpulse")}.local:8080/">${esc(NET.hostname || "lanpulse")}.local:8080</a> <span class="help">(or ${esc(n.address || "")}:8080)</span></li>
+      <li>Find the lanpulse machine from any network at <a href="https://${esc(NET.hostname || "lanpulse")}.local:8443/">https://${esc(NET.hostname || "lanpulse")}.local:8443</a> <span class="help">(or https://${esc(n.address || "")}:8443)</span></li>
     </ul>
     <div class="net-actions">
       <button id="ap-dev-open" class="${fresh ? "ghost" : ""}">Devices to watch (${here.monitors})</button>
@@ -1487,7 +1487,7 @@ function uniqueName(base) {
 // ---- Wi-Fi
 async function openWifi() {
   const d = $("#wifi-dialog"), out = $("#wf-result");
-  $("#wf-host").textContent = `http://${NET?.hostname || "lanpulse"}.local:8080`;
+  $("#wf-host").textContent = `https://${NET?.hostname || "lanpulse"}.local:8443`;
   $("#wf-pass").value = "";
   out.hidden = true;
   const scan = async () => {

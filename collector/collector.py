@@ -1193,7 +1193,9 @@ class SettingsAPI(BaseHTTPRequestHandler):
     def _new_session(self):
         t = secrets.token_urlsafe(32)
         SESSIONS.add(t, SESSION_HOURS * 3600)
-        return f"lp_session={t}; Path=/api; HttpOnly; SameSite=Strict; Max-Age={SESSION_HOURS * 3600}"
+        # Secure over HTTPS (Caddy sets X-Forwarded-Proto; the collector is only reachable through Caddy)
+        sec = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        return f"lp_session={t}; Path=/api; HttpOnly; SameSite=Strict{sec}; Max-Age={SESSION_HOURS * 3600}"
 
     def _session_info(self):
         return {"admin_set": bool(load_settings().get("admin")), "signed_in": self._signed_in()}

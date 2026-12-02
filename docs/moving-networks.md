@@ -65,7 +65,9 @@ In the admin view's "This network" card:
 The lanpulse machine gets whatever address the new network's DHCP hands out. `setup.sh` names it `lanpulse` and
 runs mDNS (Avahi), so from a phone or PC on the same network open:
 
-    http://lanpulse.local:8080
+    https://lanpulse.local:8443
+
+(`http://lanpulse.local:8080` moves there. See [https.md](https.md) for the one-time browser warning.)
 
 `lanpulse.local` answers with the lanpulse machine's IPv4 address only (Avahi `use-ipv6=no` and `publish-aaaa-on-ipv4=no`, and not on Docker's internal bridges). Internet providers
 that hand out public IPv6 addresses (5G home internet often does) would otherwise make the browser

@@ -1,4 +1,19 @@
-:80 {
+# HTTPS on :8443 with certificates from Caddy's own private CA (no DNS, no internet, no open ports).
+# Certificates are made on demand for whatever name or address the dashboard is opened by
+# (lanpulse.local, 192.168.x.y, ...), so it keeps working when the lanpulse machine moves networks.
+# Browsers warn once per device until it trusts the CA: download it from /lanpulse-ca.crt.
+{
+	# we redirect ourselves (only local-network names, see the :80 site)
+	auto_https disable_redirects
+	# browsers send no server name when opened by IP address: use this one for those connections
+	default_sni {$LANPULSE_TLS_NAME:lanpulse.local}
+	# only make certificates for local names and private addresses
+	on_demand_tls {
+		ask http://localhost:5555/tls-ok
+	}
+}
+
+(dashboard) {
 	encode gzip
 
 	# settings API (router login etc.): local network only, never cached
@@ -16,10 +31,44 @@
 		file_server
 	}
 
+	# the private CA's root certificate (public part only), to make devices trust the dashboard
+	handle /lanpulse-ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type "application/x-x509-ca-cert"
+		header Content-Disposition "attachment; filename=lanpulse-ca.crt"
+		header Cache-Control "no-cache"
+		file_server
+	}
+
 	handle {
 		# page files: browsers revalidate each load (cheap 304s), so updates always show
 		header Cache-Control "no-cache"
 		root * /srv/www
 		file_server
 	}
+}
+
+https:// {
+	tls internal {
+		on_demand
+	}
+	import dashboard
+}
+
+:80 {
+	# a browser on the local network (lanpulse.local or a private address) moves to HTTPS so passwords
+	# are encrypted. Not redirected: localhost (the wall screen), host.docker.internal (Uptime Kuma's
+	# check) and public names from a tunnel (Cloudflare Tunnel, tailscale serve), which bring their own HTTPS.
+	@lan header_regexp Host `(?i)^([a-z0-9-]+[.]local|10([.][0-9]{1,3}){3}|192[.]168([.][0-9]{1,3}){2}|172[.](1[6-9]|2[0-9]|3[01])([.][0-9]{1,3}){2})(:[0-9]+)?$`
+	redir @lan https://{host}:8443{uri} 302
+	import dashboard
+}
+
+# answers Caddy's own "may I make a certificate for this name?" question; container-internal only
+http://localhost:5555 {
+	bind 127.0.0.1
+	@ok expression `{query.domain}.matches("(?i)^(localhost|[a-z0-9-]+[.]local|(10|127)([.][0-9]{1,3}){3}|192[.]168([.][0-9]{1,3}){2}|172[.](1[6-9]|2[0-9]|3[01])([.][0-9]{1,3}){2}|169[.]254([.][0-9]{1,3}){2})$")`
+	respond @ok 200
+	respond 403
 }
