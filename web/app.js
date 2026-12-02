@@ -25,6 +25,7 @@ const STALE_MS = 3 * 60_000;
 // ---------------------------------------------------------------- settings
 // Precedence: URL parameters > saved settings > default (local when served by a lanpulse machine, else demo)
 const onPages = location.hostname.endsWith("github.io");
+const SCHEME = location.protocol === "https:" ? "https:" : "http:";   // how this page was opened (HTTPS is switched in the admin view)
 function loadSettings() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem("lanpulse") || "{}"); } catch {}
@@ -1140,6 +1141,7 @@ function renderAdminPanel() {
           <button type="submit">Change password</button>
         </form>
       </div>
+      <div class="admin-card"><h3>Encrypted connection (HTTPS)</h3><div id="ap-https"><p class="help">Loading…</p></div></div>
     </div>
     <h2 class="live-head">Live status</h2>`;
   p.hidden = false;
@@ -1149,6 +1151,7 @@ function renderAdminPanel() {
   setup.hidden = !BOX;
   wireAlertsCard();
   loadNetwork();
+  loadHttps();
   $("#ap-source").onclick = openSettings;
 
   $("#ap-signout").onclick = async () => {
@@ -1167,6 +1170,47 @@ function renderAdminPanel() {
       $("#ap-pw").reset();
       say("Password changed.", true);
     } catch (err) { say(`Couldn't reach the lanpulse machine: ${err.message}`); }
+  };
+}
+
+// ---- HTTPS on/off (admin view). The lanpulse machine switches its web server between plain HTTP and
+// HTTPS with its own certificate authority (box/caddy/http.caddy and https.caddy, docs/https.md).
+async function loadHttps(msg) {
+  const box = $("#ap-https");
+  if (!box) return;
+  let st;
+  try { const [r, j] = await api("api/https"); st = r.ok ? j : { error: j.error || `HTTP ${r.status}` }; }
+  catch (err) { st = { error: err.message }; }
+  const guide = `<a href="${REPO_URL}/blob/main/docs/https.md" target="_blank" rel="noopener">how it works</a>`;
+  if (st.error && st.active == null) {
+    box.innerHTML = `<p class="result bad">${esc(st.error)}</p>`;
+    return;
+  }
+  const on = !!st.active;
+  box.innerHTML = on
+    ? `<p><b>On.</b> The dashboard uses <b>https://</b>, so passwords and settings typed into it are encrypted. Browsers on the local network that open an http:// address are sent there.</p>
+       <p class="help">Each device's browser warns once ("not private") until it trusts the lanpulse certificate: <a href="lanpulse-ca.crt">download it</a> and install it as a trusted authority (${guide}). Turning HTTPS off signs you out here.</p>
+       <p id="ap-https-result" class="result" hidden></p>
+       <button type="button" id="ap-https-btn" class="ghost">Turn off HTTPS</button>`
+    : `<p><b>Off.</b> The dashboard uses plain <b>http://</b>, so passwords typed into it (this sign-in, router logins, Wi-Fi) cross the network unencrypted.</p>
+       <p class="help">Turning it on serves the dashboard on https:// with the lanpulse machine's own certificate. It needs no domain name or internet and works on any network. Each device's browser warns once until it trusts the certificate (${guide}).</p>
+       <p id="ap-https-result" class="result" hidden></p>
+       <button type="button" id="ap-https-btn">Turn on HTTPS</button>`;
+  const out = $("#ap-https-result");
+  const say = (m, ok) => { out.hidden = false; out.className = `result ${ok ? "good" : "bad"}`; out.textContent = m; };
+  if (msg) say(msg, true);
+  $("#ap-https-btn").onclick = async (e) => {
+    e.target.disabled = true;
+    say(on ? "Turning HTTPS off…" : "Turning HTTPS on…", true);
+    try {
+      const [r, j] = await api("api/https", { method: "POST", body: JSON.stringify({ enabled: !on }) });
+      if (!r.ok) { e.target.disabled = false; return say(j.error || `Failed (HTTP ${r.status})`); }
+      if (ON_BOX) return loadHttps(on ? "HTTPS is off." : "HTTPS is on. This screen stays on http://localhost, which never leaves the lanpulse machine.");
+      // move this page to the new address: https://<name>/ or http://<name>/, same view
+      const target = `${on ? "http:" : "https:"}//${location.hostname}${location.pathname}${location.search}`;
+      say(on ? "HTTPS is off. Opening the http:// address…" : "HTTPS is on. Opening the https:// address: your browser may warn once, choose Advanced and continue.", true);
+      setTimeout(() => { location.href = target; }, 1500);
+    } catch (err) { e.target.disabled = false; say(`Couldn't reach the lanpulse machine: ${err.message}`); }
   };
 }
 
@@ -1357,7 +1401,7 @@ function renderNetwork() {
       ${how}
       <li>Connected by ${n.kind === "Wi-Fi" ? `<b>Wi-Fi</b>${n.ssid ? ` (${esc(n.ssid)})` : ""}` : "<b>cable</b>"} on ${esc(n.interface || "?")}: address ${esc(n.address || "?")}, network ${esc(n.subnet || "?")}, router ${esc(n.gateway || "?")}</li>
       <li>Here since ${esc(when(n.since))}${n.visits > 1 ? ` · visit ${n.visits}` : ""} · first seen ${esc(when(n.first_seen))}</li>
-      <li>Find the lanpulse machine from any network at <a href="https://${esc(NET.hostname || "lanpulse")}.local/">https://${esc(NET.hostname || "lanpulse")}.local</a> <span class="help">(or https://${esc(n.address || "")})</span></li>
+      <li>Find the lanpulse machine from any network at <a href="${SCHEME}//${esc(NET.hostname || "lanpulse")}.local/">${SCHEME}//${esc(NET.hostname || "lanpulse")}.local</a> <span class="help">(or ${SCHEME}//${esc(n.address || "")})</span></li>
     </ul>
     <div class="net-actions">
       <button id="ap-dev-open" class="${fresh ? "ghost" : ""}">Devices to watch (${here.monitors})</button>
@@ -1487,7 +1531,7 @@ function uniqueName(base) {
 // ---- Wi-Fi
 async function openWifi() {
   const d = $("#wifi-dialog"), out = $("#wf-result");
-  $("#wf-host").textContent = `https://${NET?.hostname || "lanpulse"}.local`;
+  $("#wf-host").textContent = `${SCHEME}//${NET?.hostname || "lanpulse"}.local`;
   $("#wf-pass").value = "";
   out.hidden = true;
   const scan = async () => {

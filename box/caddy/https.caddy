@@ -1,8 +1,10 @@
-# HTTPS on 443 (and 8443) with certificates from Caddy's own private CA (no DNS, no internet, no open ports).
+# HTTPS on (turned on from the admin view): 443 (and 8443) with certificates from Caddy's own private CA
+# (no DNS, no internet, no open ports).
 # Certificates are made on demand for whatever name or address the dashboard is opened by
 # (lanpulse, lanpulse.local, 192.168.x.y, ...), so it keeps working when the lanpulse machine moves networks.
 # Browsers warn once per device until it trusts the CA: download it from /lanpulse-ca.crt.
 {
+	admin unix//ctl/admin.sock
 	# we redirect ourselves (only local-network names, see the :80 site)
 	auto_https disable_redirects
 	# browsers send no server name when opened by IP address: use this one for those connections
@@ -13,41 +15,7 @@
 	}
 }
 
-(dashboard) {
-	encode gzip
-
-	# settings API (router login etc.): local network only, never cached
-	handle /api/* {
-		@outside not remote_ip private_ranges
-		respond @outside "Settings can only be changed from the local network" 403
-		header Cache-Control "no-store"
-		reverse_proxy lanpulse-collector:8081
-	}
-
-	handle /data/* {
-		root * /srv
-		header Cache-Control "no-store"
-		header Access-Control-Allow-Origin "*"
-		file_server
-	}
-
-	# the private CA's root certificate (public part only), to make devices trust the dashboard
-	handle /lanpulse-ca.crt {
-		root * /data/caddy/pki/authorities/local
-		rewrite * /root.crt
-		header Content-Type "application/x-x509-ca-cert"
-		header Content-Disposition "attachment; filename=lanpulse-ca.crt"
-		header Cache-Control "no-cache"
-		file_server
-	}
-
-	handle {
-		# page files: browsers revalidate each load (cheap 304s), so updates always show
-		header Cache-Control "no-cache"
-		root * /srv/www
-		file_server
-	}
-}
+import /etc/caddy/dashboard.caddy
 
 https:// {
 	tls internal {

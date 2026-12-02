@@ -22,7 +22,7 @@ lanpulse turns a spare laptop or mini-PC into a lanpulse machine. It wraps prove
 
 Local-only is the default. Nothing leaves the lanpulse machine unless you turn on a publisher. See [docs/cloud-options.md](docs/cloud-options.md).
 
-**Take it anywhere.** Plug the lanpulse machine into another network and it notices: it recognises each network by its router, points device discovery at it, and switches to that network's own device list, router login, baselines and history (a starter list the first time). Find it at `https://lanpulse.local` whatever address it gets. See [docs/moving-networks.md](docs/moving-networks.md).
+**Take it anywhere.** Plug the lanpulse machine into another network and it notices: it recognises each network by its router, points device discovery at it, and switches to that network's own device list, router login, baselines and history (a starter list the first time). Find it at `http://lanpulse.local` whatever address it gets. See [docs/moving-networks.md](docs/moving-networks.md).
 
 **Runs in containers.** The lanpulse machine runs Uptime Kuma, NetAlertX, Speedtest Tracker, the collector and the Caddy web server as Docker containers. Each brings its own runtime (Node.js, PHP, Python), so the only thing the computer needs is Docker. The same setup works on Mint, Ubuntu, Fedora, openSUSE and Arch, and every image is pinned to an exact version in [`box/docker-compose.yml`](box/docker-compose.yml), so every lanpulse machine runs identical software. Each app keeps its data in its own folder under `/opt/monitor`, which is what the backups copy. The parts that need the network hardware or the operating system run directly on the host: Wi-Fi scans, the DHCP listener, moving between networks, and the scheduled checks.
 
@@ -41,7 +41,7 @@ sudo lanpulse/box/setup.sh
 2. List your devices in a CSV file (see [examples/monitors/example.csv](examples/monitors/example.csv)), then load it:
    `sudo /opt/monitor/scripts/kuma-apply.sh my-site.csv`
 3. Name the site: `sudo /opt/monitor/scripts/kuma-statuspage.sh "My Site network status"`
-4. Open the dashboard at `https://<machine>` (any `http://` address of it moves there). Browsers warn once until the device trusts the lanpulse certificate, see [docs/https.md](docs/https.md).
+4. Open the dashboard at `http://<machine>` (or `:8080`). To encrypt the passwords typed into it, turn on HTTPS in the admin view (**Encrypted connection**), see [docs/https.md](docs/https.md).
 
 Optional steps:
 
@@ -62,7 +62,7 @@ Keep your site CSVs somewhere private (your own repo or the lanpulse machine). T
   | Service | Port |
   |---|---|
   | Uptime Kuma | 3001 |
-  | lanpulse dashboard | 443 (HTTPS; 80, 8080 and 8443 also work) |
+  | lanpulse dashboard | 80 and 8080 (443 and 8443 when HTTPS is on) |
   | NetAlertX | 20211 |
   | Speedtest Tracker | 8765 |
   | collector | none |
@@ -96,7 +96,7 @@ It is safe to re-run, for example after a `git pull`.
 
 The dashboard is static files: `web/` runs from the lanpulse machine, from GitHub Pages, or from any web host.
 
-- **On the lanpulse machine:** `https://<machine>` reads the live local snapshot. It is HTTPS with the lanpulse machine's own certificate authority: no domain or DNS needed, works on any network (see [docs/https.md](docs/https.md)).
+- **On the lanpulse machine:** `http://<machine>` reads the live local snapshot. HTTPS can be switched on in the admin view: it uses the lanpulse machine's own certificate authority, needs no domain or DNS and works on any network (see [docs/https.md](docs/https.md)).
 - **GitHub Pages / elsewhere:** open settings (⚙), choose *Snapshot URL*, and paste an HTTPS URL that a publisher writes to. (On a lanpulse machine there is no ⚙: the data source is a card in the admin view.)
 - **URL parameters:** `?source=url&url=https://…/snapshot.json`. Add `&kiosk` for a wall screen (bigger text, no settings button). `?theme=dark`, `?size=l` and `?contrast=high` set the display options, and `?view=devices|wifi|history|tools|alerts` opens a detail page (see [docs/network-checks.md](docs/network-checks.md)).
 - **Install as an app:** it's a PWA, so use "Install" or "Add to Home Screen".

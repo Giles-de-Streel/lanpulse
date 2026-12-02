@@ -16,8 +16,10 @@ F=$OUT/monitor-data-$(date +%Y%m%d-%H%M).tgz
 cd "$APP"
 # SQLite-safe copy of the Kuma DB while it runs
 sqlite3 uptime-kuma/kuma.db ".backup '/tmp/kuma-backup.db'"
-# caddy-data holds the HTTPS CA: restoring it keeps devices that trust the lanpulse certificate working
-tar czf "$F" --exclude='uptime-kuma/kuma.db*' .env lanpulse.env docker-compose.yml config uptime-kuma netalertx speedtest-tracker \n  $([ -d caddy-data ] && echo caddy-data) \
+# caddy-data holds the HTTPS CA: restoring it keeps devices that trust the lanpulse certificate working;
+# caddy-ctl/https-on is the HTTPS on/off choice (not the socket next to it)
+tar czf "$F" --exclude='uptime-kuma/kuma.db*' .env lanpulse.env docker-compose.yml config uptime-kuma netalertx speedtest-tracker \
+  $([ -d caddy-data ] && echo caddy-data) $([ -f caddy-ctl/https-on ] && echo caddy-ctl/https-on) \
   -C /tmp kuma-backup.db
 rm -f /tmp/kuma-backup.db
 chmod 600 "$F"

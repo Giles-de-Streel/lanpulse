@@ -9,7 +9,7 @@
 │  lanpulse-collector ── every 30 s: SOURCES → snapshot → PUBLISHERS                      │
 │        │ file publisher                          └── http / gist / … (optional, cloud)  │
 │        ▼                                                                                │
-│  data/snapshot.json ◄── lanpulse-web (Caddy) :443 HTTPS (:80/:8080) serves web/ + data/ │
+│  data/snapshot.json ◄── lanpulse-web (Caddy) :80/:8080 (+ :443 HTTPS) serves web/ + data/│
 │                                                                                         │
 │  NetAlertX :20211 (device discovery)   Speedtest Tracker :8765 (ISP speed history)      │
 │  lanpulse-tools.service (host) ◄─Unix socket─ collector /api/tools: Tools page tests    │
@@ -83,6 +83,7 @@ signed in with the administrator password (an HttpOnly session cookie).
 | `POST /api/device/name` | admin | name a device found on the network |
 | `GET`/`POST /api/alerts` | admin | the Alerts page: on/off per watched device and check, new-device alerts, watch / stop watching |
 | `POST /api/alerts/test` | admin | send a test push to each ntfy topic |
+| `GET`/`POST /api/https` | admin | HTTPS on/off: reloads the web server with `box/caddy/http.caddy` or `https.caddy` through its admin socket (`caddy-ctl/admin.sock`), saves the choice as `caddy-ctl/https-on` |
 | `GET /api/tools`, `POST /api/tools/run\|poll\|stop` | anyone on the LAN | the Tools page |
 | `POST /api/display` | the lanpulse machine's own screen, or admin | sleep the lanpulse machine's display until a key is pressed (backlight to 0; `xset dpms` without one) |
 

@@ -1161,6 +1161,77 @@ def tools_call(req):
         c.close()
 
 
+# HTTPS on/off (admin view, "Encrypted connection"). The web server (Caddy) runs /caddy/http.caddy or
+# /caddy/https.caddy; the saved choice is the file /ctl/https-on, which the web container reads when it
+# starts. Switching loads the other file through Caddy's admin API, a Unix socket shared only with this
+# container, so it applies at once and needs no restart.
+CADDY_CTL = os.environ.get("LANPULSE_CADDY_CTL", "/ctl")
+CADDY_CONF = os.environ.get("LANPULSE_CADDY_CONF", "/caddy")
+
+
+def _caddy_admin(method, path, body=None, ctype=None, timeout=20):
+    import http.client
+    import socket as _s
+
+    class _Unix(http.client.HTTPConnection):
+        def connect(self):
+            self.sock = _s.socket(_s.AF_UNIX, _s.SOCK_STREAM)
+            self.sock.settimeout(timeout)
+            self.sock.connect(os.path.join(CADDY_CTL, "admin.sock"))
+
+    c = _Unix("localhost", timeout=timeout)
+    try:
+        c.request(method, path, body=body, headers={"Content-Type": ctype} if ctype else {})
+        r = c.getresponse()
+        return r.status, r.read().decode("utf-8", "replace")
+    finally:
+        c.close()
+
+
+def https_status():
+    """enabled: the saved choice; active: what the web server is really doing (None if it can't be asked)."""
+    enabled = os.path.exists(os.path.join(CADDY_CTL, "https-on"))
+    try:
+        code, body = _caddy_admin("GET", "/config/apps/http/servers", timeout=5)
+        servers = json.loads(body) if code == 200 and body.strip() not in ("", "null") else {}
+        active = any(str(a).endswith(":443") for srv in servers.values() for a in srv.get("listen", []))
+    except (OSError, ValueError) as e:
+        log(f"https status: {e}")
+        return {"enabled": enabled, "active": None,
+                "error": "Can't reach the web server's control socket. Run box/setup.sh on the lanpulse machine."}
+    return {"enabled": enabled, "active": active}
+
+
+def https_set(enable):
+    """Load the matching config into the running web server, then save the choice (only if it loaded)."""
+    mode = "https" if enable else "http"
+    with open(os.path.join(CADDY_CONF, f"{mode}.caddy"), encoding="utf-8") as f:
+        conf = f.read().encode()
+    result = {}
+
+    def load():                    # the reload runs beside this request, which itself passes through Caddy
+        try:
+            result["code"], result["body"] = _caddy_admin("POST", "/load", conf, "text/caddyfile", timeout=30)
+        except OSError as e:
+            result["error"] = str(e)
+    t = threading.Thread(target=load, daemon=True)
+    t.start()
+    t.join(25)
+    if t.is_alive():
+        raise RuntimeError("The web server is taking long to switch. Reload the page in a minute.")
+    if "error" in result:
+        raise RuntimeError(f"Can't reach the web server's control socket ({result['error']}). Run box/setup.sh on the lanpulse machine.")
+    if result["code"] != 200:
+        raise RuntimeError(f"The web server refused the change: {result['body'][:300]}")
+    marker = os.path.join(CADDY_CTL, "https-on")
+    if enable:
+        open(marker, "w").write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
+    elif os.path.exists(marker):
+        os.remove(marker)
+    log(f"HTTPS turned {'on' if enable else 'off'}")
+    return https_status()
+
+
 class SettingsAPI(BaseHTTPRequestHandler):
     server_version = "lanpulse"
 
@@ -1260,6 +1331,10 @@ class SettingsAPI(BaseHTTPRequestHandler):
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
             return self._send(200, alerts_overview())
+        if path == "/api/https":
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
+            return self._send(200, https_status())
         if path == "/api/settings":
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
@@ -1309,6 +1384,16 @@ class SettingsAPI(BaseHTTPRequestHandler):
             save_settings(s)
             SESSIONS.clear()
             return self._send(200, {"ok": True}, cookie=self._new_session())
+        if path == "/api/https":                             # turn HTTPS on or off (signed in)
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first"})
+            if not isinstance(req, dict) or not isinstance(req.get("enabled"), bool):
+                return self._send(400, {"error": "enabled must be true or false"})
+            try:
+                return self._send(200, {"ok": True, **https_set(req["enabled"])})
+            except (OSError, RuntimeError) as e:
+                log(f"https switch: {e}")
+                return self._send(500, {"error": str(e)})
         if path == "/api/alerts/test":                       # send a test push to each ntfy topic (signed in)
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first"})

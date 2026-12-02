@@ -1,0 +1,12 @@
+# HTTPS off (the default): the dashboard on plain HTTP, ports 80 and 8080.
+# The admin view's "Encrypted connection" card switches to https.caddy and back. The collector loads the
+# chosen file through Caddy's admin API, a Unix socket shared only with the collector.
+{
+	admin unix//ctl/admin.sock
+}
+
+import /etc/caddy/dashboard.caddy
+
+:80 {
+	import dashboard
+}

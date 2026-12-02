@@ -1,0 +1,36 @@
+# The dashboard itself, shared by http.caddy (HTTPS off) and https.caddy (HTTPS on).
+(dashboard) {
+	encode gzip
+
+	# settings API (router login etc.): local network only, never cached
+	handle /api/* {
+		@outside not remote_ip private_ranges
+		respond @outside "Settings can only be changed from the local network" 403
+		header Cache-Control "no-store"
+		reverse_proxy lanpulse-collector:8081
+	}
+
+	handle /data/* {
+		root * /srv
+		header Cache-Control "no-store"
+		header Access-Control-Allow-Origin "*"
+		file_server
+	}
+
+	# the private CA's root certificate (public part only), to make devices trust the dashboard (HTTPS on)
+	handle /lanpulse-ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type "application/x-x509-ca-cert"
+		header Content-Disposition "attachment; filename=lanpulse-ca.crt"
+		header Cache-Control "no-cache"
+		file_server
+	}
+
+	handle {
+		# page files: browsers revalidate each load (cheap 304s), so updates always show
+		header Cache-Control "no-cache"
+		root * /srv/www
+		file_server
+	}
+}

@@ -36,9 +36,11 @@ compose_ok || { echo "!! docker compose is missing; install it and re-run"; exit
 PY=$(command -v python3)
 
 echo "== stack -> $APP"
-mkdir -p "$APP"/scripts "$APP"/data "$APP"/web "$APP"/collector "$APP"/config/requests "$APP"/config/networks "$APP"/tools-run "$APP"/caddy-data
-chmod 700 "$APP"/config "$APP"/config/requests "$APP"/config/networks "$APP"/tools-run "$APP"/caddy-data   # caddy-data: the HTTPS CA key
-install -m 644 "$BOX/docker-compose.yml" "$BOX/Caddyfile" "$APP/"
+mkdir -p "$APP"/scripts "$APP"/data "$APP"/web "$APP"/collector "$APP"/config/requests "$APP"/config/networks "$APP"/tools-run "$APP"/caddy-data "$APP"/caddy "$APP"/caddy-ctl
+chmod 700 "$APP"/config "$APP"/config/requests "$APP"/config/networks "$APP"/tools-run "$APP"/caddy-data "$APP"/caddy-ctl   # caddy-data: the HTTPS CA key
+install -m 644 "$BOX/docker-compose.yml" "$APP/"
+install -m 644 "$BOX"/caddy/*.caddy "$APP/caddy/"
+rm -f "$APP/Caddyfile"                         # older installs: replaced by caddy/http.caddy and caddy/https.caddy
 install -m 755 "$BOX"/scripts/*.sh "$APP/scripts/"
 rm -rf "$APP"/web/* && cp -r "$REPO"/web/. "$APP/web/"
 install -m 644 "$REPO"/collector/collector.py "$REPO"/collector/netcheck.py "$REPO"/collector/history.py \
@@ -186,10 +188,10 @@ TZNAME=$(timedatectl show -p Timezone --value 2>/dev/null || true)
 sed -i '/^TZ=/d' .env; echo "TZ=${TZNAME:-UTC}" >> .env
 compose pull -q
 compose up -d
-compose restart lanpulse-web lanpulse-collector >/dev/null   # pick up new Caddyfile / collector code
+compose restart lanpulse-web lanpulse-collector >/dev/null   # pick up new web server config / collector code
 
 LP_HOST=${LANPULSE_HOSTNAME-lanpulse}         # LANPULSE_HOSTNAME= (empty) keeps the current name
-echo "== name on the network: https://${LP_HOST:-$(hostname)}.local works whatever address the lanpulse machine gets"
+echo "== name on the network: http://${LP_HOST:-$(hostname)}.local works whatever address the lanpulse machine gets"
 if [ -n "$LP_HOST" ] && [ "$(hostname)" != "$LP_HOST" ]; then
   OLD=$(hostname)
   hostnamectl set-hostname "$LP_HOST" 2>/dev/null || echo "$LP_HOST" > /etc/hostname
@@ -376,9 +378,14 @@ ADDRS=$(ip -4 -o addr show scope global 2>/dev/null | grep -v -E ' (docker|br-|v
   | awk -v m="$MAIN" '{split($4,a,"/"); k=(a[1]==m)?"main":"-"; print k" "a[1]" ("$2")"}' | sort -r)
 IP=${MAIN:-$(echo "$ADDRS" | awk 'NR==1{print $2}')}
 KUMA_USERS=$(python3 -c "import sqlite3;print(sqlite3.connect('file:$APP/uptime-kuma/kuma.db?mode=ro',uri=True).execute('select count(*) from user').fetchone()[0])" 2>/dev/null || echo 0)
-echo "Dashboard:  https://$(hostname).local   (works on any network; http:// and :8080 move there)"
-echo "$ADDRS" | while read -r k a i; do k=${k#-}; [ -n "$a" ] && echo "            https://$a   $i${k:+, $k connection}"; done
-echo "            Browsers warn until a device trusts the lanpulse certificate: https://$(hostname).local/lanpulse-ca.crt"
+if [ -f "$APP/caddy-ctl/https-on" ]; then SCHEME=https; else SCHEME=http; fi   # switched in the admin view
+echo "Dashboard:  $SCHEME://$(hostname).local   (works on any network)"
+echo "$ADDRS" | while read -r k a i; do k=${k#-}; [ -n "$a" ] && echo "            $SCHEME://$a   $i${k:+, $k connection}"; done
+if [ "$SCHEME" = https ]; then
+  echo "            HTTPS is on. Browsers warn until a device trusts the lanpulse certificate: https://$(hostname).local/lanpulse-ca.crt"
+else
+  echo "            HTTPS is off. Turn it on in the admin view (Encrypted connection) to encrypt passwords typed into the dashboard"
+fi
 echo
 echo "Next:"
 [ "$KUMA_USERS" = "0" ] && echo "  - open http://$IP:3001 and create the Uptime Kuma admin account (the automatic setup didn't finish)"
