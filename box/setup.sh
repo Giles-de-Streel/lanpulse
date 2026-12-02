@@ -189,7 +189,7 @@ compose up -d
 compose restart lanpulse-web lanpulse-collector >/dev/null   # pick up new Caddyfile / collector code
 
 LP_HOST=${LANPULSE_HOSTNAME-lanpulse}         # LANPULSE_HOSTNAME= (empty) keeps the current name
-echo "== name on the network: http://${LP_HOST:-$(hostname)}.local:8080 works whatever address the lanpulse machine gets"
+echo "== name on the network: https://${LP_HOST:-$(hostname)}.local:8443 works whatever address the lanpulse machine gets"
 if [ -n "$LP_HOST" ] && [ "$(hostname)" != "$LP_HOST" ]; then
   OLD=$(hostname)
   hostnamectl set-hostname "$LP_HOST" 2>/dev/null || echo "$LP_HOST" > /etc/hostname
@@ -373,11 +373,11 @@ fi
 # every address the lanpulse machine has (cable and Wi-Fi can both be connected); the main one (default route) first
 MAIN=$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}')
 ADDRS=$(ip -4 -o addr show scope global 2>/dev/null | grep -v -E ' (docker|br-|veth)' \
-  | awk -v m="$MAIN" '{split($4,a,"/"); k=(a[1]==m)?"main":""; print k" "a[1]" ("$2")"}' | sort -r)
+  | awk -v m="$MAIN" '{split($4,a,"/"); k=(a[1]==m)?"main":"-"; print k" "a[1]" ("$2")"}' | sort -r)
 IP=${MAIN:-$(echo "$ADDRS" | awk 'NR==1{print $2}')}
 KUMA_USERS=$(python3 -c "import sqlite3;print(sqlite3.connect('file:$APP/uptime-kuma/kuma.db?mode=ro',uri=True).execute('select count(*) from user').fetchone()[0])" 2>/dev/null || echo 0)
 echo "Dashboard:  https://$(hostname).local:8443   (works on any network; http://...:8080 moves there)"
-echo "$ADDRS" | while read -r k a i; do [ -n "$a" ] && echo "            https://$a:8443   $i${k:+, $k connection}"; done
+echo "$ADDRS" | while read -r k a i; do k=${k#-}; [ -n "$a" ] && echo "            https://$a:8443   $i${k:+, $k connection}"; done
 echo "            Browsers warn until a device trusts the lanpulse certificate: https://$(hostname).local:8443/lanpulse-ca.crt"
 echo
 echo "Next:"
