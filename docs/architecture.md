@@ -85,6 +85,8 @@ signed in with the administrator password (an HttpOnly session cookie).
 | `POST /api/alerts/test` | admin | send a test push to each ntfy topic |
 | `GET`/`POST /api/https` | admin | HTTPS on/off: reloads the web server with `box/caddy/http.caddy` or `https.caddy` through its admin socket (`caddy-ctl/admin.sock`), saves the choice as `caddy-ctl/https-on` |
 | `GET /api/tools`, `POST /api/tools/run\|poll\|stop` | anyone on the LAN | the Tools page |
+| `GET`/`POST /api/os-update` | admin | operating system updates: `{action: check\|install\|restart}` runs `scripts/os-update.sh` as the transient unit `lanpulse-os-update` (Mint: `mintupdate-cli`), progress in `config/os-update.json` and `.log` |
+| `POST /api/wifi/live` | anyone on the LAN | Wi-Fi page live placement check: ask the router every minute for 15 minutes (`{stop: true}` ends it) |
 | `POST /api/display` | the lanpulse machine's own screen, or admin | sleep the lanpulse machine's display until a key is pressed (backlight to 0; `xset dpms` without one) |
 
 ## Changes the host carries out

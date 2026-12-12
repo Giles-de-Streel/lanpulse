@@ -48,3 +48,6 @@ The snapshot is the single contract between data collection and display. The col
 - `extras.airspace`: `{interface, own_ssids, networks: [{bssid, ssid, band, channel, signal_dbm, secure, utilisation_pct, stations, associated, own}]}`.
 - `extras.devices`: `[{mac, name, ip, vendor, first_seen, last_seen, online, new, random_mac, ssid}]` (NetAlertX).
 - `extras.topology`, `extras.clients`, `extras.client_bands`: from a router adapter (see network-checks.md).
+- `extras.wifi_quality`: `{<MAC> | "node:<MAC>": {name, typical, low, swing, gaps, n, since, last, spark: [dBm | null ×48],
+  verdict: good|ok|poor|learning, reason}}`, 24 h link quality per Wi-Fi device and mesh backhaul (`collector/wifiquality.py`).
+- `extras.wifi_live`: `{until: <unix time> | null, every_s}`, the Wi-Fi page's live placement check.

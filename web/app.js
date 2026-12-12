@@ -1142,6 +1142,7 @@ function renderAdminPanel() {
         </form>
       </div>
       <div class="admin-card"><h3>Encrypted connection (HTTPS)</h3><div id="ap-https"><p class="help">Loading…</p></div></div>
+      <div class="admin-card"><h3>Operating system updates</h3><div id="ap-os"><p class="help">Loading…</p></div></div>
     </div>
     <h2 class="live-head">Live status</h2>`;
   p.hidden = false;
@@ -1152,6 +1153,7 @@ function renderAdminPanel() {
   wireAlertsCard();
   loadNetwork();
   loadHttps();
+  loadOsUpdate();
   $("#ap-source").onclick = openSettings;
 
   $("#ap-signout").onclick = async () => {
@@ -1212,6 +1214,69 @@ async function loadHttps(msg) {
       setTimeout(() => { location.href = target; }, 1500);
     } catch (err) { e.target.disabled = false; say(`Couldn't reach the lanpulse machine: ${err.message}`); }
   };
+}
+
+// ---- Operating system updates (admin view). The lanpulse machine runs box/scripts/os-update.sh as its own
+// systemd unit (Linux Mint: mintupdate-cli), so it carries on if an update restarts Docker and with it this
+// API for a minute; the card keeps asking until the API answers again.
+let osTimer = null;
+async function loadOsUpdate(msg, bad) {
+  const box = $("#ap-os");
+  clearTimeout(osTimer);
+  if (!box) return;
+  let st, lost = false;
+  try { const [r, j] = await api("api/os-update"); st = j; if (!r.ok && !j.state) st = { error: j.error || `HTTP ${r.status}` }; }
+  catch (err) { st = { state: box.dataset.state || null }; lost = true; }
+  if (st.error && st.state === undefined) { box.innerHTML = `<p class="result bad">${esc(st.error)}</p>`; return; }
+  const busy = st.state === "checking" || st.state === "installing";
+  box.dataset.state = st.state || "";
+  const when = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }) : "");
+  const n = st.pending;
+  let line;
+  if (busy) line = `<b>${st.state === "installing" ? "Installing updates…" : "Checking for updates…"}</b> started ${esc(when(st.started))}.`
+    + (st.state === "installing" ? " This can take several minutes. If Docker is updated the dashboard pauses for a minute; that's expected." : "");
+  else if (!st.state) line = "Not checked from here yet.";
+  else if (st.state === "failed") line = `<b>The last ${st.action === "install" ? "install" : "check"} didn't finish</b> (${esc(when(st.finished || st.started))}). The log below says why.`;
+  else line = n === 0 ? `<b>Up to date.</b> Checked ${esc(when(st.finished))}.`
+    : n > 0 ? `<b>${n} update${n === 1 ? "" : "s"} waiting.</b> Checked ${esc(when(st.finished))}.` : `Checked ${esc(when(st.finished))}.`;
+  box.innerHTML = `
+    <p>${st.os ? `${esc(st.os)}. ` : ""}${line}</p>
+    ${st.reboot_required ? `<p class="result bad">A restart is needed to finish installing updates. The lanpulse machine also restarts by itself at 04:15 when one is needed.</p>` : ""}
+    ${lost ? `<p class="help">Waiting for the lanpulse machine to answer again…</p>` : ""}
+    <p class="help">Updates also install by themselves every night. Settings files you changed by hand are kept.</p>
+    <p id="ap-os-result" class="result" hidden></p>
+    <div class="btn-row">
+      <button type="button" class="ghost" data-a="check" ${busy ? "disabled" : ""}>Check for updates</button>
+      <button type="button" data-a="install" ${busy || n === 0 ? "disabled" : ""}>Install updates</button>
+      ${st.reboot_required ? `<button type="button" class="ghost" data-a="restart" ${busy ? "disabled" : ""}>Restart now</button>` : ""}
+    </div>
+    ${st.log ? `<details ${busy || st.state === "failed" ? "open" : ""}><summary>Log</summary><pre class="tool-out" id="ap-os-log">${esc(st.log)}</pre></details>` : ""}`;
+  const log = $("#ap-os-log");
+  if (log) log.scrollTop = log.scrollHeight;
+  const out = $("#ap-os-result");
+  const say = (m, ok) => { out.hidden = false; out.className = `result ${ok ? "good" : "bad"}`; out.textContent = m; };
+  if (msg) say(msg, !bad);
+  box.querySelectorAll("button[data-a]").forEach((b) => b.onclick = async () => {
+    const a = b.dataset.a;
+    if (a === "restart" && !confirmRestart(b)) return;
+    box.querySelectorAll("button").forEach((x) => (x.disabled = true));
+    say(a === "check" ? "Checking…" : a === "install" ? "Starting the install…" : "Restarting…", true);
+    try {
+      const [r, j] = await api("api/os-update", { method: "POST", body: JSON.stringify({ action: a }) });
+      if (!r.ok) return loadOsUpdate(j.error || `Failed (HTTP ${r.status})`, true);
+      if (a === "restart") return say("The lanpulse machine restarts in 10 seconds. The dashboard is back about 2 minutes later.", true);
+      loadOsUpdate();
+    } catch (err) { loadOsUpdate(`Couldn't reach the lanpulse machine: ${err.message}`, true); }
+  });
+  if (busy || lost) osTimer = setTimeout(loadOsUpdate, 3000);
+}
+// a second press confirms (no browser dialogs: they freeze the wall screen)
+function confirmRestart(b) {
+  if (b.dataset.sure) return true;
+  b.dataset.sure = "1";
+  b.textContent = "Press again to restart";
+  setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = "Restart now"; } }, 5000);
+  return false;
 }
 
 // Opened from the wall screen: go back there after 10 minutes without use, so it's never left signed in.
@@ -1833,11 +1898,32 @@ function viewWifi(x) {
   const apRows = Object.entries(aps).sort((a, b) => b[1].length - a[1].length).map(([n, s]) =>
     `<tr><td>${esc(n)}</td><td>${s.length}</td><td>${Math.round(s.reduce((a, b) => a + b, 0) / s.length)} dBm</td><td>${Math.round(Math.min(...s))} dBm</td></tr>`).join("");
   const counts = RATING.map(([, k, l]) => `<span class="rate ${k}">${l}: ${withSig.filter((c) => level(c) === k).length}</span>`).join(" ");
+  const Q = x.wifi_quality || {}, live = x.wifi_live;
+  const qa = (c) => Q[(c.mac || "").toUpperCase()];
+  const nodes = Object.entries(Q).filter(([k]) => k.startsWith("node:"));
+  const nodeRows = nodes.map(([, a]) => `<tr><td>${esc(a.name || "")}</td><td>${spark(a.spark)} ${a.typical} dBm</td><td>${a.low} dBm</td><td>${placeChip(a)}</td></tr>`).join("");
+  const liveOn = live?.until && live.until * 1000 > Date.now();
+  const liveHtml = !live ? "" : liveOn
+    ? `<p class="live-check"><b>Live placement check:</b> asking the router every minute until ${new Date(live.until * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}. Give each spot about 5 minutes. <button type="button" class="ghost" id="wifi-live" data-stop="1">Stop</button></p>`
+    : `<p class="live-check"><button type="button" class="ghost" id="wifi-live">Live placement check</button> <span class="help">Placing a camera or access point? This asks the router every minute for 15 minutes instead of every 5, so you can try a spot and see the result.</span></p>`;
   $("#v-summary").innerHTML = `
     <div class="rates">${counts}${wifi.length > withSig.length ? ` <span class="help">${wifi.length - withSig.length} not reported</span>` : ""}</div>
     <p class="help">Signal as the router hears each device. Excellent −50 dBm or better · Good to −67 · Fair to −70 (video calls OK) · Weak to −80 · Poor below −80.
       For weak devices: move the router more centrally and higher, add a mesh point or access point near them, or use a cable for things that never move.</p>
-    ${Object.keys(aps).length > 1 ? `<details open><summary>By access point</summary><div class="panel"><table><thead><tr><th>Access point</th><th>Devices</th><th>Average</th><th>Weakest</th></tr></thead><tbody>${apRows}</tbody></table></div></details>` : ""}`;
+    <p class="help"><b>Placement</b> judges the last 24 hours, not one reading: how weak the signal regularly gets (dips to), how much it swings, and whether the device dropped off.
+      A camera or sensor belongs where it shows <i>Good spot</i>; single bad readings are filtered out. Routers report signal strength only, so this measures the link, not movement in the room.</p>
+    ${liveHtml}
+    ${Object.keys(aps).length > 1 ? `<details open><summary>By access point</summary><div class="panel"><table><thead><tr><th>Access point</th><th>Devices</th><th>Average</th><th>Weakest</th></tr></thead><tbody>${apRows}</tbody></table></div></details>` : ""}
+    ${nodes.length ? `<details open><summary>Mesh backhaul (access point to access point)</summary><div class="panel"><table><thead><tr><th>Access point</th><th>24 h</th><th>Dips to</th><th>Placement</th></tr></thead><tbody>${nodeRows}</tbody></table></div></details>` : ""}`;
+  const lb = $("#wifi-live");
+  if (lb) lb.onclick = async () => {
+    lb.disabled = true;
+    try {
+      const [r, j] = await api("api/wifi/live", { method: "POST", body: JSON.stringify(lb.dataset.stop ? { stop: true } : {}) });
+      if (r.ok) { x.wifi_live = { ...x.wifi_live, until: j.until }; viewWifi(x); }
+      else lb.disabled = false;
+    } catch { lb.disabled = false; lb.insertAdjacentHTML("afterend", ` <span class="help">Only works on the lanpulse machine's own dashboard.</span>`); }
+  };
   const rows = wifi.filter((c) => viewState.filter === "all" || level(c) === viewState.filter).filter(matches);
   if (!viewState.sort) rows.sort((a, b) => (a.link.rssi ?? 0) - (b.link.rssi ?? 0));
   const bar = (r) => {
@@ -1851,17 +1937,40 @@ function viewWifi(x) {
     ["node", "Access point", (c) => c.link.node || ""],
     ...(hasBand ? [["band", "Band", (c) => (c.link.band ? +c.link.band : null)]] : []), ["rssi", "Signal", (c) => c.link.rssi ?? null],
     ["rating", "Rating", (c) => c.link.rssi ?? null], ...(hasRate ? [["rate", "Link speed", (c) => c.link.rate_mbps ?? null]] : []),
+    ["typical", "24 h", (c) => qa(c)?.typical ?? null], ["low", "Dips to", (c) => qa(c)?.low ?? null],
+    ["place", "Placement", (c) => PLACE_ORDER[qa(c)?.verdict] ?? null],
   ], rows, (c) => {
-    const r = rate(c.link.rssi);
+    const r = rate(c.link.rssi), a = qa(c);
     return `<tr>
       <td>${esc(c.name || "") || `<span class="help">(no name)</span>`}</td><td>${esc(c.ip || "")}</td><td class="mono">${esc((c.mac || "").toUpperCase())}</td><td>${esc(c.link.node || "")}</td>
       ${hasBand ? `<td>${c.link.band ? `${c.link.band} GHz` : `<span class="help">not reported</span>`}</td>` : ""}
       <td class="sigcell">${bar(c.link.rssi)} ${c.link.rssi != null ? `${Math.round(c.link.rssi)} dBm` : `<span class="help">not reported</span>`}</td>
-      <td>${r ? `<span class="rate ${r[1]}">${r[2]}</span>` : ""}</td>${hasRate ? `<td>${c.link.rate_mbps ? `${Math.round(c.link.rate_mbps)} Mbps` : ""}</td>` : ""}</tr>`;
+      <td>${r ? `<span class="rate ${r[1]}">${r[2]}</span>` : ""}</td>${hasRate ? `<td>${c.link.rate_mbps ? `${Math.round(c.link.rate_mbps)} Mbps` : ""}</td>` : ""}
+      <td class="sigcell">${a ? `${spark(a.spark)} ${a.typical} dBm` : ""}</td><td>${a ? `${a.low} dBm` : ""}</td><td>${a ? placeChip(a) : ""}</td></tr>`;
   });
-  CSV = { name: "wifi-signal", head: ["Device", "IP", "MAC", "Access point", "Band (GHz)", "Signal (dBm)", "Rating", "Link speed (Mbps)"],
-    rows: rows.map((c) => [c.name || "", c.ip || "", (c.mac || "").toUpperCase(), c.link.node || "", c.link.band ?? "",
-      c.link.rssi != null ? Math.round(c.link.rssi) : "", rate(c.link.rssi)?.[2] || "", c.link.rate_mbps ? Math.round(c.link.rate_mbps) : ""]) };
+  CSV = { name: "wifi-signal", head: ["Device", "IP", "MAC", "Access point", "Band (GHz)", "Signal (dBm)", "Rating", "Link speed (Mbps)",
+    "Typical 24 h (dBm)", "Dips to (dBm)", "Swing (dB)", "Dropped off (24 h)", "Placement", "Why"],
+    rows: rows.map((c) => { const a = qa(c) || {}; return [c.name || "", c.ip || "", (c.mac || "").toUpperCase(), c.link.node || "", c.link.band ?? "",
+      c.link.rssi != null ? Math.round(c.link.rssi) : "", rate(c.link.rssi)?.[2] || "", c.link.rate_mbps ? Math.round(c.link.rate_mbps) : "",
+      a.typical ?? "", a.low ?? "", a.swing ?? "", a.gaps ?? "", PLACE[a.verdict] || "", a.reason || ""]; }) };
+}
+
+// Placement figures from collector/wifiquality.py (extras.wifi_quality): 24 h verdict + sparkline.
+const PLACE = { good: "Good spot", ok: "OK", poor: "Poor spot", learning: "Learning" };
+const PLACE_ORDER = { poor: 0, ok: 1, good: 2, learning: 3 };
+const placeChip = (a) => `<span class="rate ${{ good: "good", ok: "fair", poor: "poor" }[a.verdict] || "unknown"}" title="${esc(a.reason || "")}">${PLACE[a.verdict] || ""}</span>
+  <span class="help place-why">${esc(a.reason || "")}</span>`;
+function spark(v) {
+  if (!v || !v.some((y) => y != null)) return "";
+  // scaled to each device's own range (at least 12 dB tall) so swings and dips show; dashed line = −70 dBm
+  const W = 96, H = 24, ys = v.filter((y) => y != null), step = W / (v.length - 1);
+  let lo = Math.min(...ys) - 1, hi = Math.max(...ys) + 1;
+  if (hi - lo < 12) { const m = (hi + lo) / 2; lo = m - 6; hi = m + 6; }
+  const yOf = (y) => (H - 1 - ((y - lo) / (hi - lo)) * (H - 2)).toFixed(1);
+  let d = "", pen = false;
+  v.forEach((y, i) => { if (y == null) { pen = false; return; } d += `${pen ? "L" : "M"}${(i * step).toFixed(1)} ${yOf(y)} `; pen = true; });
+  const ref = -70 > lo && -70 < hi ? `<line x1="0" x2="${W}" y1="${yOf(-70)}" y2="${yOf(-70)}" class="spark-ref"/>` : "";
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><title>Last 24 h: ${Math.round(Math.min(...ys))} to ${Math.round(Math.max(...ys))} dBm</title>${ref}<path d="${d}"/></svg>`;
 }
 
 // ---------------------------------------------------------------- Tools page (?view=tools)

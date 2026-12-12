@@ -68,6 +68,17 @@ they open in place with a Back button and return by themselves after 5 minutes.
   Fair (to −70), Weak (to −80) or Poor, with a per-access-point summary when there is more than one.
   Columns: device, IP address, MAC address, access point, signal and rating, all sortable; search matches
   the MAC too. Band and link-speed columns appear only when the router reports them.
+  **Placement** columns judge the last 24 hours rather than one reading, for deciding where a camera,
+  sensor or access point goes: a sparkline of the signal (dashed line = −70 dBm), its typical level,
+  how weak it regularly gets (*dips to*, the 10th percentile), and a verdict (*Good spot*, *OK*,
+  *Poor spot*) with the reason: dips below −75 dBm, a swing of ±5 dB or more around its own level, or
+  dropping off the router's list twice. One-off spikes are filtered out first (a Hampel filter; the
+  filter and the drift-removed swing measure come from [RavenScope](https://github.com/tmanish/raven-scope)'s
+  `dsp.py`, MIT). Mesh points with a Wi-Fi backhaul get the same treatment in a **Mesh backhaul** table.
+  The readings (48 h per device) are kept in `config/wifi-quality.json` by `collector/wifiquality.py`.
+  **Live placement check** asks the router every minute instead of every `ROUTER_INTERVAL` for
+  15 minutes, so a camera can be tried in a few spots (give each about 5 minutes). Routers report signal
+  strength (RSSI) only, not channel state information (CSI), so this measures the link, not movement.
 
 **⬇ CSV** on the Devices, Wi-Fi signal and History pages downloads what is shown, after search, filter
 and sort, as a spreadsheet file. The button is hidden on the wall screen.

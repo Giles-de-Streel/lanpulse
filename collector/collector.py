@@ -634,6 +634,9 @@ def source_router():
         return _router_signin()
     key = (kind, cfg["url"], cfg["user"], cfg["password"])
     interval = int(os.environ.get("ROUTER_INTERVAL", "300"))
+    if time.time() < _wifi_live["until"]:              # live placement check: ask the router every minute
+        interval = min(interval, WIFI_LIVE_EVERY)
+    fresh = False
     if key == _router_cache["key"] and time.time() - _router_cache["t"] < interval:
         if _router_cache["error"]:                       # back off after a failed login, don't hammer
             return _router_signin()
@@ -642,6 +645,7 @@ def source_router():
         try:
             data = fetch_router(cfg)
             _router_cache.update(t=time.time(), data=data, error=None, key=key)
+            fresh = True
         except Exception as e:
             _router_cache.update(t=time.time(), data=None, error=str(e)[:200], key=key)
             log(f"router: {e}")
@@ -675,10 +679,32 @@ def source_router():
     weak_item, weak_list = weak_wifi(data["clients"])
     if weak_item:
         groups.append({"name": "Network health", "items": [weak_item]})
+    quality = {}
+    try:
+        import wifiquality
+        if fresh:
+            wifiquality.record(data)
+        quality = wifiquality.summary(int(os.environ.get("ROUTER_INTERVAL", "300")))
+    except Exception as e:                             # never lose the router tiles over the quality figures
+        log(f"wifi quality: {e}")
     return {"groups": groups,
             "extras": {"topology": {"vendor": data["vendor"], "nodes": data["nodes"]},
                        "clients": data["clients"], "client_bands": bands, "weak_wifi": weak_list,
+                       "wifi_quality": quality, "wifi_live": wifi_live_status(),
                        "router": router_status()}}
+
+
+# Live placement check (Wi-Fi signal page): while someone moves a camera or access point, ask the router
+# every minute instead of every ROUTER_INTERVAL, for WIFI_LIVE_MINUTES. Anyone on the local network can
+# start it, like the Tools page; it only makes the router answer more often for a while.
+WIFI_LIVE_EVERY = 60
+WIFI_LIVE_MINUTES = 15
+_wifi_live = {"until": 0}
+
+
+def wifi_live_status():
+    left = _wifi_live["until"] - time.time()
+    return {"until": int(_wifi_live["until"]) if left > 0 else None, "every_s": WIFI_LIVE_EVERY}
 
 
 def weak_wifi(clients):
@@ -1339,6 +1365,10 @@ class SettingsAPI(BaseHTTPRequestHandler):
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
             return self._send(200, {**self._info(), **self._session_info()})
+        if path == "/api/os-update":
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first", **self._session_info()})
+            return self._send(200, os_update_status())
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -1483,6 +1513,28 @@ class SettingsAPI(BaseHTTPRequestHandler):
             if res is None:
                 return self._send(504, {"error": "The lanpulse machine didn't answer in time"})
             return self._send(200 if res.get("ok") else 400, res)
+        if path == "/api/os-update":                         # check / install OS updates, restart (signed in)
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first"})
+            action = req.get("action")
+            if action not in ("check", "install", "restart"):
+                return self._send(400, {"error": "action must be check, install or restart"})
+            res = host_request({"type": "os_update", "action": action}, wait=30)
+            if res is None:
+                return self._send(504, {"error": "The lanpulse machine didn't answer in time", **os_update_status()})
+            if not res.get("ok"):
+                return self._send(409, {"error": res.get("error") or "Couldn't do that", **os_update_status()})
+            if action != "restart":
+                time.sleep(1.5)                              # let the script write its first state
+            return self._send(200, {"ok": True, **os_update_status()})
+        if path == "/api/wifi/live":                         # Wi-Fi signal page: live placement check, no sign-in
+            if req.get("stop"):
+                _wifi_live["until"] = 0
+            else:
+                _wifi_live["until"] = time.time() + WIFI_LIVE_MINUTES * 60
+                _router_cache["t"] = 0                       # ask the router now, not at the next 5-minute mark
+            WAKE.set()
+            return self._send(200, {"ok": True, **wifi_live_status()})
         if path in ("/api/tools/run", "/api/tools/poll", "/api/tools/stop"):   # no sign-in needed
             res = tools_call({**req, "op": path.rsplit("/", 1)[1]})
             return self._send(200 if "error" not in res else (503 if res.get("missing") else 400), res)
@@ -1537,6 +1589,22 @@ class SettingsAPI(BaseHTTPRequestHandler):
 
 
 REQUESTS = os.path.join(CONFIG_DIR, "requests")
+
+
+def os_update_status():
+    """Admin view, Operating system updates: what os-update.sh last wrote, plus the end of its log."""
+    try:
+        st = json.load(open(os.path.join(CONFIG_DIR, "os-update.json")))
+    except (OSError, ValueError):
+        st = {"state": None}
+    try:
+        with open(os.path.join(CONFIG_DIR, "os-update.log"), errors="replace") as f:
+            st["log"] = "".join(f.readlines()[-60:])[-8000:]
+    except OSError:
+        st["log"] = ""
+    if st.get("state") in ("checking", "installing") and time.time() - (st.get("started") or 0) > 3 * 3600:
+        st["state"] = "failed"                               # cut off (a power cut or restart mid-update)
+    return st
 
 
 def host_request(req, wait=45):

@@ -1268,10 +1268,44 @@ def handle_display(req):
     return {"ok": True}
 
 
+OS_UPDATE_UNIT = "lanpulse-os-update"
+
+
+def handle_os_update(req):
+    """Admin view, Operating system updates: {"action": "check" | "install" | "restart"}.
+    check/install run scripts/os-update.sh as a transient systemd unit and return at once (the admin
+    view follows config/os-update.json and .log); restart reboots the lanpulse machine in 10 seconds."""
+    action = req.get("action")
+    rc, _ = run(["systemctl", "is-active", "--quiet", OS_UPDATE_UNIT], timeout=10)
+    if rc == 0:
+        return {"ok": False, "error": "Updates are already being checked or installed. Wait for that to finish."}
+    if action in ("check", "install"):
+        script = os.path.join(APP, "scripts", "os-update.sh")
+        if not os.path.exists(script):
+            return {"ok": False, "error": "os-update.sh is missing: re-run box/setup.sh"}
+        rc, out = run(["systemd-run", f"--unit={OS_UPDATE_UNIT}", "--collect", "--quiet",
+                       "--description=lanpulse: operating system updates (admin view)",
+                       f"--setenv=APP={APP}", "--property=Nice=5", "--property=TimeoutStartSec=2h",
+                       "/bin/bash", script, action], timeout=20)
+        if rc != 0:
+            return {"ok": False, "error": f"Couldn't start the update: {out.strip()[-200:]}"}
+        return {"ok": True}
+    if action == "restart":
+        rc, out = run(["systemd-run", "--unit=lanpulse-restart-now", "--collect", "--quiet", "--on-active=10",
+                       "/bin/systemctl", "reboot"], timeout=20)
+        if rc != 0:
+            return {"ok": False, "error": f"Couldn't schedule the restart: {out.strip()[-200:]}"}
+        log("restart asked for from the admin view")
+        return {"ok": True}
+    return {"ok": False, "error": "unknown action"}
+
+
 def handle(req):
     kind = req.get("type")
     if kind == "display":
         return handle_display(req)
+    if kind == "os_update":
+        return handle_os_update(req)
     nets = load()
     if kind == "rename":
         nid = req.get("network") or nets.get("current")

@@ -318,6 +318,37 @@ extras["history"] = {
     ],
 }
 
+# 24 h of invented router readings (every 5 min) for the Wi-Fi page's placement figures, summarised by the
+# collector's own code. A separate random generator, so the rest of the demo stays as it was.
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "collector"))
+import wifiquality
+_r = random.Random(11)
+_now = int(T0.timestamp())
+UNSTEADY = {"Camera: Parking lot": (6, 3), "Copier / scanner": (4, 0), "Sensor-Garden": (5, 2), "Thermostat: Classroom wing": (3.5, 1)}
+def _series(level, sd=1.2, drops=0):
+    pts, skip = [], set()
+    for _ in range(drops):
+        a = _r.randrange(20, 270)
+        skip.update(range(a, a + 4))
+    for i in range(288):
+        if i in skip:
+            continue
+        v = level + _r.gauss(0, sd) + (_r.choice([-14, 9]) if _r.random() < 0.02 else 0)   # the odd one-off spike
+        pts.append((_now - (287 - i) * 300, round(v, 1)))
+    return pts
+extras["wifi_quality"] = {}
+for c in clients:
+    if c["link"]["type"] == "wifi" and not c["name"].startswith(("Phone-Guest", "Laptop-Guest")):
+        sd, drops = UNSTEADY.get(c["name"], (1.2, 0))
+        a = wifiquality.assess(_series(c["link"]["rssi"], sd, drops), _now, 300)
+        extras["wifi_quality"][c["mac"].upper()] = {**a, "name": c["name"]}
+for n in nodes:
+    if (n.get("backhaul") or {}).get("type") == "wifi":
+        a = wifiquality.assess(_series(n["backhaul"]["rssi"], 2.5 if n["backhaul"]["rssi"] < -70 else 1), _now, 300)
+        extras["wifi_quality"]["node:" + n["mac"].upper()] = {**a, "name": n["name"]}
+extras["wifi_live"] = {"until": None, "every_s": 60}
+
 snap = {"schema": "lanpulse.snapshot/1", "generated": iso(T0), "sources": [{"name": "demo", "ok": True}],
         "site": {"name": "Example Site",
                  "description": "Sample data. Green means working, amber means worth a look, red means not responding."},
