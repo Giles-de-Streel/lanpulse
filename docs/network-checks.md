@@ -96,7 +96,9 @@ See [network-tools.md](network-tools.md).
 
 The **Network diagram** button under the banner (`?view=diagram`) draws internet, router, switches and access
 points, and the devices on each, with a short description in words. Solid lines are cables, dashed lines are Wi-Fi, dotted lines
-are connections the router doesn't report.
+are connections the router doesn't report. Click the internet, a box or a device for its details and links to it on
+the Wi-Fi signal, Devices, History and Tools pages; the **By Wi-Fi** and **By cable** headings open those lists.
+`?view=devices`, `?view=wifi` and `?view=history` accept `&q=…` to open with a search filled in.
 It uses the router adapter's equipment and connection types (`extras.topology`, `extras.clients`); without one, every
 device is drawn on the router. A device behind a switch the router can't identify is drawn on the router too.
 

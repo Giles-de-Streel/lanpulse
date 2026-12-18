@@ -733,3 +733,17 @@ body:not(.kiosk) .tile { scroll-margin-top: 4rem; }        /* banner links to a 
   .nd-kids > .nd::after, .nd-kids > .nd:first-child::after, .nd-kids > .nd:only-child::after { display: block; top: 0; bottom: 0; }
   .nd-kids > .nd:last-child::after { bottom: auto; height: 2.3rem; }
 }
+/* diagram: the whole box or row opens its details; links inside stay separate */
+.nd-hit { position: relative; cursor: pointer; }
+.nd-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
+.nd-open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.nd-dev { align-items: start; }                             /* dot and address beside the first line of a long name */
+.nd-dev .sdot { margin-top: .42rem; }
+.nd-dev .nd-ip { margin-top: .15rem; }
+.nd-hit:hover .nd-open { text-decoration: underline; }
+.nd-equip:hover, .nd-net:hover { border-color: var(--nd-line); }
+.nd-how a { position: relative; z-index: 1; color: inherit; }
+.nd-how a.weak { color: var(--down); }
+.nd-group h3 a { color: inherit; text-decoration: none; }
+.nd-group h3 a:hover { text-decoration: underline; }
+.nd-links { display: flex; flex-wrap: wrap; gap: .5rem; margin: .9rem 0 0; }
