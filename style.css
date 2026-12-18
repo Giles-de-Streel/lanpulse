@@ -493,6 +493,7 @@ html.kiosk .sd-list { scrollbar-width: auto; }
 .banner .bnet + .clock { margin-left: 0; }
 .bnet-item { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .2rem; background: none; color: var(--text); border: 0; }
 .bnet-item b { font-size: .9rem; }
+.bnet-dns { margin-top: -.2rem; color: var(--muted); font-size: .75rem; line-height: 1.2; white-space: nowrap; }   /* DNS servers under Name lookups */
 /* pie: status colour for the share of 24 h it was working, red for the rest; hole in the middle for the reading */
 .bnet-item .pie { --c: var(--up); width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
                   background: conic-gradient(var(--c) calc(var(--share) * 1turn), var(--down) 0); }
@@ -508,8 +509,9 @@ html.kiosk .sd-list { scrollbar-width: auto; }
 body.k-mini .bnet-item .pie { width: 48px; height: 48px; }
 body.k-mini .bnet-item .pie > span { width: 36px; height: 36px; font-size: .8rem; }
 @media (max-width: 900px) { .banner .bnet { flex-basis: 100%; justify-content: flex-start; } }
-/* analogue clock, right of the pies */
-.banner .bnet { align-items: center; }
+/* analogue clock, right of the pies; gauges line up at the top when one has extra lines (DNS servers) */
+.banner .bnet { align-items: flex-start; }
+.bnet .aclock { align-self: center; }
 .aclock { width: 84px; height: 84px; flex: none; margin-left: .2rem; }
 .aclock svg { display: block; width: 100%; height: 100%; }
 .aclock .face { fill: var(--card); stroke: var(--line); stroke-width: 2; }
@@ -627,3 +629,41 @@ a.admin-btn.on:hover { background: #115e59; }
 .live-check { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 /* admin view: a row of buttons (Operating system updates) */
 .btn-row { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+
+/* ---------- Normal view on wide screens, jump links, short notes (none of this applies to the wall screen) ---------- */
+body:not(.kiosk) :is(header, main, footer) { width: min(2400px, 100% - 2rem); }
+body:not(.kiosk) .side { margin-right: 0; }
+.jump-nav { position: sticky; top: 0; z-index: 3; display: flex; gap: .25rem; margin-top: .5rem; padding: .35rem 0; overflow-x: auto; scrollbar-width: none; background: var(--bg); }
+.jump-nav::-webkit-scrollbar { display: none; }
+.jump-nav[hidden] { display: none; }
+.jump { flex: none; display: inline-flex; align-items: baseline; gap: .4rem; padding: .3rem .7rem; border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent;
+  background: none; color: var(--muted); font-size: .9rem; font-weight: 600; white-space: nowrap; }
+.jump:hover { color: var(--text); background: var(--card); }
+.jump[aria-current="true"] { color: var(--text); border-bottom-color: #0f766e; }
+:root[data-theme="dark"] .jump[aria-current="true"] { border-bottom-color: #7fd6cb; }
+.jump:focus-visible { outline-offset: -2px; }
+.jump span { font-weight: 400; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.jump i { align-self: center; width: 9px; height: 9px; border-radius: 50%; background: var(--unknown); }
+.jump i.up { background: var(--up); } .jump i.down { background: var(--down); } .jump i.pending { background: var(--pending); }
+:is(.group, .side, #details) h2:focus { outline: none; } /* focused by script after a jump, not a control */
+body:not(.kiosk) .tile { scroll-margin-top: 4rem; }        /* banner links to a tile stop below the jump links */
+.meta.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.note-more { margin-top: .15rem; padding: 0; background: none; color: #0f766e; font-size: .85rem; font-weight: 600; border-radius: 4px; }
+.note-more:hover { text-decoration: underline; }
+:root[data-theme="dark"] .note-more { color: #7fd6cb; }
+:root[data-contrast="high"] :is(.note-more, .jump) { color: var(--text); }
+@media (min-width: 1001px) {
+  .jump-side { display: none; }                            /* the device list is already beside the groups */
+  body:not(.kiosk) .side { top: 3.2rem; max-height: calc(100vh - 4rem); }
+}
+@media (min-width: 1300px) {
+  .group-pair { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 .7rem; align-items: start; }
+  .group-pair .group:last-child { grid-column: span 2; }
+  .group-pair .group:first-child .tiles { grid-template-columns: minmax(0, 1fr); }
+  .group-pair .group:last-child .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1000px) {                               /* the header wraps instead of pushing the page wider than the screen */
+  body:not(.kiosk) :is(header, .right, .box-ips) { flex-wrap: wrap; }
+  body:not(.kiosk) .right { min-width: 0; white-space: normal; }
+  body:not(.kiosk) .bnet { flex-wrap: wrap; }
+}

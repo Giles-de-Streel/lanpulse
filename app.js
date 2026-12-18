@@ -253,7 +253,7 @@ const gOrder = (g) => (g.name === "Network equipment" ? 0 : ["lanpulse machine",
 // The basic connection group (the lanpulse machine's starter list calls it "Network"; the demo calls it "Internet")
 // is shown as a row of small status chips inside the banner instead of as tiles.
 const CORE_GROUPS = ["Network", "Internet"];
-function renderBannerNet(core) {
+function renderBannerNet(core, dns = []) {
   let el = $("#banner-net");
   if (!core) { if (el) el.remove(); return; }
   if (!el) {
@@ -271,9 +271,11 @@ function renderBannerNet(core) {
     const up = i.uptime_24h != null ? Math.max(0, Math.min(1, i.uptime_24h)) : i.status === "up" ? 1 : 0;
     const mid = i.status === "up" ? (i.latency_ms != null ? `${Math.round(i.latency_ms)}<small>ms</small>` : "✓")
       : i.status === "down" ? "✕" : "…";
-    const tip = `${i.name}: ${LABEL[i.status] || i.status}${i.uptime_24h != null ? ` · ${pct(i.uptime_24h)} of the last 24 h` : ""}${i.message ? ` · ${i.message}` : ""}`;
+    const servers = i.kind === "dns" || /^name lookups/i.test(i.name) ? dns : [];   // the DNS servers in use, under their own check
+    const tip = `${i.name}: ${LABEL[i.status] || i.status}${i.uptime_24h != null ? ` · ${pct(i.uptime_24h)} of the last 24 h` : ""}${i.message ? ` · ${i.message}` : ""}`
+      + (servers.length ? ` · DNS servers: ${servers.join(", ")}` : "");
     return `<button type="button" class="bnet-item ${esc(i.status)}" data-item="${esc(i.id)}" title="${esc(tip)}" style="--share:${up.toFixed(4)}">
-      <span class="pie" aria-hidden="true"><span>${mid}</span></span><b>${esc(i.name)}</b></button>`;
+      <span class="pie" aria-hidden="true"><span>${mid}</span></span><b>${esc(i.name)}</b>${servers.slice(0, 3).map((s) => `<small class="bnet-dns mono">${esc(s)}</small>`).join("")}</button>`;
   }).join("");
   el.append(analogClock());        // analogue clock to the right of the pies
 }
@@ -365,7 +367,7 @@ function render(snap) {
   // the basic connection checks (Router, Internet, Name lookups) sit inside the banner, not as a group of tiles
   const core = (snap.groups || []).find((g) => CORE_GROUPS.includes(g.name) && g.items.length <= 4);
   const coreIds = new Set(core ? core.items.map((i) => i.id) : []);
-  renderBannerNet(core);
+  renderBannerNet(core, snap.extras?.dns_servers);
   // only what's not responding is listed here; the amber "worth a look" items already stand out as
   // tiles further down the page (the banner still counts them: "3 to look at")
   const down = flagged.filter((i) => i.status === "down");
@@ -381,6 +383,12 @@ function render(snap) {
   // network equipment first, the lanpulse machine's own checks last; wall screen: problems first of all
   const ordered = (snap.groups || []).filter((g) => g !== core).map((g, n) => [g, n])
     .sort((a, b) => (KIOSK ? gRank(a[0]) - gRank(b[0]) : 0) || gOrder(a[0]) - gOrder(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  // A small, all-working equipment group would take a whole row for a tile or two: outside the wall screen it
+  // sits beside the lanpulse machine's own checks instead (.group-pair). With a problem it stays at the top.
+  const equip = ordered.find((g) => gOrder(g) === 0), last = ordered[ordered.length - 1];
+  const pair = !KIOSK && equip && last && gOrder(last) === 2 && ordered.length > 2 && equip.items.length <= 2
+    && equip.items.every((i) => i.status === "up") ? document.createElement("div") : null;
+  if (pair) { pair.className = "group-pair"; ordered.splice(ordered.indexOf(equip), 1); ordered.splice(-1, 0, equip); }
   if (core) core.items.forEach((i) => ITEMS.set(i.id, { ...i, group: core.name }));   // their Details pop-ups
   for (const g of ordered) {
     const sec = document.createElement("section");
@@ -388,6 +396,9 @@ function render(snap) {
     const gLook = g.items.filter((i) => i.status === "warn" && !isNote(i)).length;
     const gNote = g.items.filter(isNote).length;
     sec.className = "group";
+    sec.id = `group-${ordered.indexOf(g)}`;
+    sec.dataset.name = g.name;
+    sec.dataset.state = gBad ? "down" : gLook ? "pending" : g.items.some((i) => i.status === "pending" || i.status === "unknown") ? "unknown" : "up";
     // "healthy" groups can collapse to one line on the wall screen; notes don't stop that
     const okCount = g.items.filter((i) => i.status === "up" || i.status === "maintenance" || isNote(i)).length;
     sec.dataset.healthy = !gBad && !gLook && okCount === g.items.length ? "1" : "";
@@ -422,10 +433,13 @@ function render(snap) {
         <div class="uptime">${pct(i.uptime_24h)}<small>${i.uptime_24h != null ? "24 h" : ""}</small></div>`;
       tiles.append(t);
     }
-    groups.append(sec);
+    if (pair && (g === equip || g === last)) { pair.append(sec); groups.append(pair); }
+    else groups.append(sec);
   }
   document.querySelectorAll("[data-router-signin]").forEach((b) => (b.onclick = startRouterSignin));
   renderDetails(snap.extras || {});
+  clampNotes();
+  renderJump();
   const net = (snap.extras || {}).network;
   $("#net-info").textContent = net ? `On ${net.name}${net.kind ? ` · ${net.kind === "Wi-Fi" ? `Wi-Fi${net.ssid ? ` ${net.ssid}` : ""}` : "cable"}` : ""}` : "";
   if (KIOSK) requestAnimationFrame(fitKiosk);
@@ -447,6 +461,82 @@ function render(snap) {
     and create its admin account. The device and service checks appear here by themselves within a few minutes.` +
     (rest.length ? ` Also couldn't read: ${esc(rest.map((f) => f.name).join(", "))}.` : "");
   else $("#warning").textContent = failed.length ? `Some data couldn't be read: ${failed.map((f) => f.name).join(", ")}` : "";
+}
+
+// ---------------------------------------------------------------- jump links, long notes (not the wall screen)
+// A row of section links that stays in view: each group with its state and number of checks, the device
+// list (only where it sits below the groups) and Details. The section being read is highlighted.
+const openNotes = new Set();          // tiles whose long note was opened with "More"; survives the refresh
+
+function renderJump() {
+  const nav = $("#jump-nav");
+  if (KIOSK) return;
+  const link = (id, name, n, state, cls = "") =>
+    `<button type="button" class="jump ${cls}" data-jump="${id}">${state ? `<i class="${state}"></i>` : ""}${esc(name)}<span>${n}</span></button>`;
+  const html = [...document.querySelectorAll("#groups .group")].map((s) =>
+    link(s.id, s.dataset.name, s.querySelectorAll(".tile").length, s.dataset.state)).join("")
+    + ($("#side").hidden ? "" : link("side", "Devices", document.querySelectorAll("#side .sd-row").length, "", "jump-side"))
+    + ($("#details").hidden ? "" : link("details", "Details", document.querySelectorAll("#details > details").length, ""));
+  if (nav.dataset.html !== html) { nav.innerHTML = html; nav.dataset.html = html; }   // unchanged: keep keyboard focus
+  nav.hidden = nav.children.length < 2;
+  markJump();
+}
+
+let jumped = null;     // the section just jumped to: stays highlighted until the page is scrolled, even where
+                       // it is too near the bottom of the page to reach the top
+const jumpLine = () => $("#jump-nav").offsetHeight + 8;
+function markJump() {
+  const nav = $("#jump-nav");
+  if (nav.hidden) return;
+  const all = [...nav.children].filter((b) => b.offsetParent)
+    .map((b) => ({ b, top: document.getElementById(b.dataset.jump)?.getBoundingClientRect().top ?? Infinity }));
+  let at = 0;
+  all.forEach((j, i) => { if (j.top <= jumpLine() + 12) at = i; });
+  if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2) at = all.length - 1;
+  if (jumped && Math.abs(scrollY - jumped.y) > 2) jumped = null;
+  if (jumped) at = Math.max(0, all.findIndex((j) => j.b.dataset.jump === jumped.id));
+  all.forEach((j) => {
+    if (Math.abs(j.top - all[at].top) < 2) j.b.setAttribute("aria-current", "true");   // side by side: both
+    else j.b.removeAttribute("aria-current");
+  });
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#jump-nav [data-jump]"), sec = b && document.getElementById(b.dataset.jump);
+  if (!sec) return;
+  scrollTo({ top: scrollY + sec.getBoundingClientRect().top - jumpLine() });
+  jumped = { id: sec.id, y: scrollY };
+  markJump();
+  const h = $("h2", sec);
+  if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+});
+
+// Working tiles show two lines of their note, with a More button only where text is cut off.
+// Anything that needs a look is always shown in full.
+function clampNotes() {
+  if (KIOSK) return;
+  document.querySelectorAll("#groups .note-more").forEach((b) => b.remove());
+  document.querySelectorAll("#groups .tile.up.has-note").forEach((t) => {
+    const m = $(".meta", t), open = openNotes.has(t.id);
+    m.classList.add("clamp");
+    const cut = m.scrollHeight > m.clientHeight + 2;
+    m.classList.toggle("clamp", !open);
+    if (!cut) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "note-more"; b.textContent = open ? "Less" : "More";
+    b.setAttribute("aria-expanded", String(open));
+    b.setAttribute("aria-label", `${open ? "Less" : "More"} about ${$(".name", t).textContent}`);
+    b.onclick = () => { open ? openNotes.delete(t.id) : openNotes.add(t.id); clampNotes(); $(".note-more", t)?.focus(); markJump(); };
+    m.after(b);
+  });
+}
+
+if (!KIOSK) {
+  let frame = 0, resized = false;
+  const queue = (e) => { resized ||= e.type === "resize"; frame ||= requestAnimationFrame(() => {
+    frame = 0; if (resized) { resized = false; clampNotes(); } markJump(); }); };
+  addEventListener("scroll", queue, { passive: true });
+  addEventListener("resize", queue);
 }
 
 // ---------------------------------------------------------------- detail panels (extras)
