@@ -40,7 +40,9 @@ button.ghost { background: transparent; color: var(--muted); border: 1px solid v
 
 .banner { display: flex; align-items: center; gap: 1rem; padding: 1.1rem 1.4rem; border-radius: var(--radius);
           background: var(--card); border: 1px solid var(--line); border-left: 8px solid var(--unknown); }
-.banner.up { border-left-color: var(--up); background: var(--up-bg); }
+/* all working: deep blue in every theme, with its own light text, dial and brighter status colours (selector outranks the themes) */
+:root .banner.up { --text: #fff; --muted: #c9d7ee; --card: #0a2148; --line: #3c62a0; --up: #2fd06c; --down: #ff8080; --pending: #ffb84d; --unknown: #a9b8d0;
+  color: var(--text); border-color: var(--line); border-left-color: var(--up); background: #12397a; }
 .banner.down { border-left-color: var(--down); background: var(--down-bg); }
 .banner.pending { border-left-color: var(--pending); background: var(--pending-bg); }
 .big-dot { width: 22px; height: 22px; border-radius: 50%; background: var(--unknown); flex: none; }
