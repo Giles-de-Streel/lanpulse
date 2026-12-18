@@ -99,6 +99,7 @@ The dashboard is static files: `web/` runs from the lanpulse machine, from GitHu
 
 - **On the lanpulse machine:** `http://<machine>` reads the live local snapshot. HTTPS can be switched on in the admin view: it uses the lanpulse machine's own certificate authority, needs no domain or DNS and works on any network (see [docs/https.md](docs/https.md)).
 - **GitHub Pages / elsewhere:** open settings (⚙), choose *Snapshot URL*, and paste an HTTPS URL that a publisher writes to. (On a lanpulse machine there is no ⚙: the data source is a card in the admin view.)
+- **Jump links:** a row under the buttons lists each group with its state and number of checks, stays in view while scrolling and highlights the section being read. Long notes on working tiles are cut to two lines with a **More** button; anything that needs a look is shown in full. Neither applies to the wall screen.
 - **URL parameters:** `?source=url&url=https://…/snapshot.json`. Add `&kiosk` for a wall screen (bigger text, no settings button). `?theme=dark`, `?size=l` and `?contrast=high` set the display options, and `?view=devices|wifi|history|tools|alerts` opens a detail page (see [docs/network-checks.md](docs/network-checks.md)).
 - **Install as an app:** it's a PWA, so use "Install" or "Add to Home Screen".
 

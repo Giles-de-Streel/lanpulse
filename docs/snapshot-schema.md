@@ -44,6 +44,7 @@ The snapshot is the single contract between data collection and display. The col
 - Items may carry `note` (a plain-language finding shown instead of the status line) and `link`
   (`{type: wired|wifi, band: "2.4"|"5"|"6", node, rssi, rate_mbps, ssid}`).
 - `extras.netcheck`: when and from which interface the checks ran.
+- `extras.dns_servers`: `["192.168.1.1", …]`, the DNS servers the lanpulse machine uses on its main connection, in order.
 - `extras.exposure`: `{public_ip, nat, upnp: {available, wan_ip, mappings: [{proto, external_port, internal, description}]}}`.
 - `extras.airspace`: `{interface, own_ssids, networks: [{bssid, ssid, band, channel, signal_dbm, secure, utilisation_pct, stations, associated, own}]}`.
 - `extras.devices`: `[{mac, name, ip, vendor, first_seen, last_seen, online, new, random_mac, ssid}]` (NetAlertX).

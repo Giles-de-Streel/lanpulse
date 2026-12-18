@@ -4481,6 +4481,10 @@
     }
    ]
   },
+  "dns_servers": [
+   "192.168.1.1",
+   "1.1.1.1"
+  ],
   "box": {
    "hostname": "lanpulse",
    "ips": [

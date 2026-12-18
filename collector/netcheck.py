@@ -815,6 +815,33 @@ def ntp_query(host, timeout=2.0):
     return ((t2 - t1) + (t3 - t4)) / 2, (t4 - t1) - (t3 - t2), stratum
 
 
+def dns_servers(dev):
+    """DNS servers the lanpulse machine uses on its main connection (normally what the router hands out), in order."""
+    found = []
+    rc, out = run(["resolvectl", "dns", dev], timeout=10) if dev else (1, "")
+    if rc == 0:
+        found = out.partition("):")[2].split()            # "Link 2 (eth0): 192.168.1.1 fe80::1"
+    if not found:                                         # no systemd-resolved, or nothing set on this connection
+        for path in ("/run/systemd/resolve/resolv.conf", "/etc/resolv.conf"):
+            try:
+                found = re.findall(r"^nameserver\s+(\S+)", open(path).read(), re.M)
+            except OSError:
+                continue
+            if found:
+                break
+    servers = []
+    for s in found:
+        s = s.split("#")[0].split("%")[0]                 # drop a DNS-over-TLS name or interface suffix
+        try:
+            if ipaddress.ip_address(s).is_loopback:       # the local stub, not a real server
+                continue
+        except ValueError:
+            continue
+        if s not in servers:
+            servers.append(s)
+    return servers
+
+
 def box_addresses():
     """The lanpulse machine's own name and IPv4 addresses, main connection (default route) first."""
     import socket
@@ -917,6 +944,9 @@ def main():
     box = box_addresses()
     if box:
         extras["box"] = box
+    servers = dns_servers(dev)
+    if servers:
+        extras["dns_servers"] = servers
     if enabled("ntp"):
         try:
             extras["time"] = time_sources()

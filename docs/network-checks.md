@@ -12,7 +12,7 @@ lanpulse looks at the network itself as well as individual devices. Nothing here
 | Router layout (NAT) | double NAT (two routers in a row on site) and carrier-grade NAT (100.64/10, 192.0.0/24 464XLAT) | `traceroute`, plus the router's UPnP WAN address |
 | Ports open to the internet | ports opened automatically by cameras, consoles, NAS boxes | `upnpc -l` |
 | Connection to router / internet | packet loss and jitter | `ping` |
-| Name lookups | DNS failures and slow answers | `dig` |
+| Name lookups | DNS failures and slow answers; the DNS servers in use are shown under the Name lookups pie in the banner | `dig`, `resolvectl` |
 | Public IP | the current address and when it changes | api.ipify.org (the only outside call) |
 | Wi-Fi airspace | each visible network name (bands, channels, security), channel congestion per band (measured airtime when access points report it, otherwise estimated from neighbours, with 2.4 GHz partial overlap), only flags channel problems when neighbours are actually heard, old/open security, look-alike and new access points, 6 GHz when the adapter supports it | `iw scan` with the lanpulse machine's Wi-Fi adapter |
 | Internet speed | latest Speedtest Tracker result vs this site's 14-day normal; warns on two slow tests in a row or failing tests | Speedtest Tracker database (read-only) |
