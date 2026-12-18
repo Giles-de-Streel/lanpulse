@@ -301,14 +301,25 @@ function renderBannerNet(core, x = {}) {
 const ANALOG = { el: null };
 function analogClock() {
   if (ANALOG.el) return ANALOG.el;
-  const ticks = Array.from({ length: 60 }, (_, k) =>
-    `<line class="${k % 5 ? "mn" : "hr"}" x1="50" y1="${k % 5 ? 6 : 5}" x2="50" y2="${k % 15 ? (k % 5 ? 9 : 13) : 16}" transform="rotate(${k * 6} 50 50)"/>`).join("");
+  // drawn like a watch: steel case and crown, a dark bezel with a mark every 5 minutes, then the dial
+  const around = (count, draw) => Array.from({ length: count }, (_, k) => `<g transform="rotate(${k * (360 / count)} 50 50)">${draw(k)}</g>`).join("");
+  const bezel = around(12, (k) => (k ? `<line class="bz" x1="50" y1="${k % 3 ? 5.6 : 4.9}" x2="50" y2="8.6"/>` : `<path class="bz12" d="M46.9 4.6h6.2L50 9z"/>`));
+  const ticks = around(60, (k) => (k % 5 ? `<line class="mn" x1="50" y1="12.6" x2="50" y2="14.6"/>` : ""))
+    + around(12, (k) => (k ? `<rect class="hr" x="${k % 3 ? 49.1 : 48.7}" y="12.8" width="${k % 3 ? 1.8 : 2.6}" height="${k % 3 ? 5.5 : 7.5}" rx=".5"/>`
+      : `<rect class="hr" x="46.9" y="12.8" width="2.4" height="7.5" rx=".5"/><rect class="hr" x="50.7" y="12.8" width="2.4" height="7.5" rx=".5"/>`));
   const el = ANALOG.el = document.createElement("div");
   el.className = "aclock";
   el.setAttribute("role", "img");
-  el.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="face" cx="50" cy="50" r="47"/>${ticks}
-    <line class="h" x1="50" y1="56" x2="50" y2="27"/><line class="m" x1="50" y1="58" x2="50" y2="14"/>
-    <line class="s" x1="50" y1="62" x2="50" y2="11"/><circle class="hub" cx="50" cy="50" r="3"/></svg>`;
+  el.innerHTML = `<svg viewBox="0 0 104 100" aria-hidden="true">
+    <defs><linearGradient id="aw-case" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fafbfc"/><stop offset=".35" stop-color="#b4bbc2"/><stop offset=".65" stop-color="#78818a"/><stop offset="1" stop-color="#d5dade"/></linearGradient>
+      <linearGradient id="aw-lip" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#f3f5f7"/><stop offset="1" stop-color="#6b747d"/></linearGradient>
+      <linearGradient id="aw-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c6a64"/><stop offset="1" stop-color="#0a2f2c"/></linearGradient></defs>
+    <rect class="crown" x="97.5" y="44.5" width="5.5" height="11" rx="1.6"/><path class="knurl" d="M99 47.2h3.6M99 50h3.6M99 52.8h3.6"/>
+    <circle class="case" cx="50" cy="50" r="48.6"/><circle class="ring" cx="50" cy="50" r="46.2"/>${bezel}
+    <circle class="lip" cx="50" cy="50" r="40"/><circle class="face" cx="50" cy="50" r="38.6"/>${ticks}
+    <path class="h" d="M48.1 55L47.6 34 50 29l2.4 5-.5 21z"/><path class="m" d="M48.7 56.5L48.4 20 50 15.5 51.6 20l-.3 36.5z"/>
+    <path class="s" d="M50 61V14.5"/><circle class="hub" cx="50" cy="50" r="2.6"/><circle class="pin" cx="50" cy="50" r=".9"/>
+    <path class="glass" d="M17.5 41A34 34 0 0 1 59 17.2 46 46 0 0 0 17.5 41z"/></svg>`;
   const [h, m, s] = ["h", "m", "s"].map((c) => el.querySelector("." + c));
   const tick = () => {
     const n = new Date(), sec = n.getSeconds(), min = n.getMinutes() + sec / 60, hr = (n.getHours() % 12) + min / 60;
