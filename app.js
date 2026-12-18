@@ -244,6 +244,8 @@ function renderQuick(items, x) {
   // hands-on tests run from the lanpulse machine (anyone on the local network)
   el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("tools")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
     <b>Tools</b><span>ping, traceroute, DNS, ARP</span><i aria-hidden="true">↗</i></a>`);
+  if (x.devices || x.clients || x.topology) el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("diagram")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
+    <b>Network diagram</b><span>how it all connects</span><i aria-hidden="true">↗</i></a>`);
 
   el.hidden = !el.children.length;
 }
@@ -1767,7 +1769,7 @@ function renderView(snap) {
   const v = $("#view");
   v.hidden = false;
   const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "history" ? "History"
-    : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : "Devices on the network";
+    : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : VIEW === "diagram" ? "Network diagram" : "Devices on the network";
   document.title = `${title} · ${site.name || "lanpulse"}`;
   $("#site-name").textContent = title;
   $("#site-desc").textContent = site.name || "";
@@ -1775,6 +1777,7 @@ function renderView(snap) {
   $("#updated").dataset.t = snap.generated || "";
   if (VIEW === "tools") { viewTools(x); toolsKioskReturn(); return; }
   if (VIEW === "alerts") { viewAlerts(x); return; }
+  if (VIEW === "diagram") { viewDiagram(snap); return; }
   if (!v.dataset.built) {
     v.dataset.built = VIEW;
     const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>`
@@ -2076,6 +2079,119 @@ function spark(v) {
   v.forEach((y, i) => { if (y == null) { pen = false; return; } d += `${pen ? "L" : "M"}${(i * step).toFixed(1)} ${yOf(y)} `; pen = true; });
   const ref = -70 > lo && -70 < hi ? `<line x1="0" x2="${W}" y1="${yOf(-70)}" y2="${yOf(-70)}" class="spark-ref"/>` : "";
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><title>Last 24 h: ${Math.round(Math.min(...ys))} to ${Math.round(Math.max(...ys))} dBm</title>${ref}<path d="${d}"/></svg>`;
+}
+
+// ---------------------------------------------------------------- Network diagram page (?view=diagram)
+// Internet -> router -> switches / access points -> devices, drawn from what the router adapter, the device finder
+// and the network checks report. Solid lines are cables, dashed lines are Wi-Fi. Nested lists, so it reads in order
+// without the lines too.
+const MAP = { offline: false };
+
+function mapModel(snap) {
+  const x = snap.extras || {}, core = (snap.groups || []).filter((g) => CORE_GROUPS.includes(g.name)).flatMap((g) => g.items);
+  const status = (re) => core.find((i) => re.test(i.name))?.status;
+  const gw = x.netcheck?.gateway || x.network?.gateway || null;
+  const nodes = (x.topology?.nodes || []).map((n) => ({ ...n, kids: [], devices: [] }));
+  let root = nodes.find((n) => n.role === "router" && n.ip === gw) || nodes.find((n) => n.role === "router");
+  if (!root) { root = { name: "Router", role: "router", ip: gw, online: status(/^router$/i) !== "down", kids: [], devices: [] }; nodes.unshift(root); }
+  const byName = new Map(nodes.map((n) => [n.name, n]));
+  // attach every other box to its parent; an unknown parent or a loop falls back to the router
+  for (const n of nodes) {
+    if (n === root) continue;
+    let p = byName.get(n.backhaul?.parent) || root;
+    for (let a = p, seen = new Set([n]); a && a !== root; a = byName.get(a.backhaul?.parent)) {
+      if (seen.has(a)) { p = root; break; }
+      seen.add(a);
+    }
+    p.kids.push(n);
+  }
+  const own = new Set(nodes.flatMap((n) => [n.mac, n.ip]).filter(Boolean).map((s) => s.toUpperCase()));
+  const boxIps = new Set((x.box?.ips || []).map((i) => i.ip));
+  const all = mergedDevices(x).filter((d) => !own.has((d.mac || "").toUpperCase()) && !own.has((d.ip || "").toUpperCase()));
+  for (const d of all) {
+    d.this_box = d.this_box || boxIps.has(d.ip);
+    (byName.get(d.link?.node) || root).devices.push(d);
+  }
+  return { x, root, nodes, all, live: all.filter((d) => d.online), status };
+}
+
+const ROLE = { router: "Router", switch: "Switch", ap: "Access point", node: "Mesh point" };
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+
+// What the picture shows, in a few sentences
+function mapSummary(m) {
+  const { x, root, nodes, live } = m, out = [];
+  const isp = coreFacts({ name: "Internet" }, x)[1].find((f) => f !== x.exposure?.public_ip);
+  out.push(`This network reaches the internet through <b>${esc(isp || "its internet provider")}</b>${x.uplink?.kind === "cellular" ? " over a cellular (4G/5G) link" : ""}.`);
+  out.push(`The router${root.model ? `, <b>${esc(root.model)}</b>` : ""}${root.ip ? ` at <b class="mono">${esc(root.ip)}</b>` : ""}${root.model ? "," : ""} joins everything here to it.`);
+  const extra = nodes.filter((n) => n !== root);
+  if (extra.length) {
+    const c = {};
+    extra.forEach((n) => { const r = (ROLE[n.role] || "Other box").toLowerCase(); c[r] = (c[r] || 0) + 1; });
+    out.push(`It is extended by ${Object.entries(c).map(([r, n]) => plural(n, r, /switch$/.test(r) ? r + "es" : /box$/.test(r) ? r + "es" : r + "s")).join(", ")}.`);
+  }
+  const wired = live.filter((d) => d.link?.type === "wired").length, wifi = live.filter((d) => d.link?.type === "wifi").length, other = live.length - wired - wifi;
+  const ssid = (x.airspace?.own_ssids || []).filter(Boolean);
+  const parts = [wired && `${wired} by cable`, wifi && `${wifi} by Wi-Fi`, other && `${other} whose connection isn't known`].filter(Boolean);
+  out.push(`<b>${plural(live.length, "device")}</b> ${live.length === 1 ? "is" : "are"} online${parts.length ? `: ${parts.join(", ")}` : ""}.${ssid.length ? ` Wi-Fi name: <b>${ssid.map(esc).join("</b>, <b>")}</b>.` : ""}`);
+  const dns = x.dns_servers || [];
+  if (dns.length) out.push(dns[0] === root.ip ? "Devices' name lookups (DNS) are answered by the router." : `Name lookups (DNS) go to <span class="mono">${dns.map(esc).join(", ")}</span>.`);
+  if (x.exposure?.nat) out.push(`${esc(x.exposure.nat)}.`);
+  return out.join(" ");
+}
+
+function mapDevice(d) {
+  const l = d.link || {}, r = l.type === "wifi" ? rate(l.rssi) : null;
+  const how = [l.type === "wifi" && l.band ? `${esc(l.band)} GHz` : "", l.rssi != null ? `<span class="${l.rssi < WEAK_RSSI ? "weak" : ""}">${r ? r[2] + ", " : ""}${Math.round(l.rssi)} dBm</span>` : "",
+    !d.online ? "offline" : ""].filter(Boolean).join(" · ");
+  return `<li class="nd-dev${d.online ? "" : " off"}"><span class="sdot ${d.online ? "up" : ""}"></span>
+    <span class="nd-name">${devLabel(d)}${d.this_box ? ` <span class="chip">the lanpulse machine</span>` : ""}${d.new ? ` <span class="chip warn">new</span>` : ""}</span>
+    <span class="nd-ip mono">${esc(d.ip || "")}</span>${how ? `<span class="nd-how">${how}</span>` : ""}</li>`;
+}
+
+function mapGroup(label, cls, list) {
+  if (!list.length) return "";
+  const ip = (s) => (s || "").split(".").reduce((a, n) => a * 256 + (+n || 0), 0);
+  list.sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) || ip(a.ip) - ip(b.ip));
+  return `<li class="nd ${cls}"><div class="nd-box nd-group"><h3>${label}<span>${plural(list.length, "device")}</span></h3><ul class="nd-devs">${list.map(mapDevice).join("")}</ul></div></li>`;
+}
+
+function mapNode(n, depth = 0) {
+  const show = n.devices.filter((d) => MAP.offline || d.online), of = (t) => show.filter((d) => d.link?.type === t);
+  const kids = n.kids.map((k) => mapNode(k, depth + 1)).join("")
+    + mapGroup("By cable", "cable", of("wired")) + mapGroup("By Wi-Fi", "air", of("wifi"))
+    + mapGroup("Connection not known", "unk", show.filter((d) => !["wired", "wifi"].includes(d.link?.type)));
+  const b = n.backhaul, via = b ? `<span class="nd-via">${b.type === "wifi" ? "Wi-Fi link" : "Cable"}${b.band ? ` · ${esc(b.band)} GHz` : ""}${b.rssi != null ? ` · <span class="${b.rssi < WEAK_RSSI ? "weak" : ""}">${Math.round(b.rssi)} dBm</span>` : ""}${b.rate_mbps ? ` · ${Math.round(b.rate_mbps)} Mbps` : ""}</span>` : "";
+  return `<li class="nd ${depth && b?.type === "wifi" ? "air" : "cable"}"><div class="nd-box nd-equip ${n.online === false ? "down" : "up"}">
+      <span class="nd-role">${ROLE[n.role] || "Network equipment"}</span><b>${esc(n.name)}</b>
+      ${n.model && !n.name.includes(n.model) ? `<span>${esc(n.model)}</span>` : ""}${n.ip ? `<span class="mono">${esc(n.ip)}</span>` : ""}
+      ${via}${n.online === false ? `<span class="weak">not responding</span>` : ""}</div>${kids ? `<ul class="nd-kids">${kids}</ul>` : ""}</li>`;
+}
+
+function viewDiagram(snap) {
+  const v = $("#view"), m = mapModel(snap), x = m.x;
+  if (!v.dataset.built) {
+    v.dataset.built = "diagram";
+    const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>` : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
+    v.innerHTML = `<div class="view-bar">${back}<label class="nd-opt"><input type="checkbox" id="nd-off"> Show offline devices</label>
+        <span class="nd-key"><i class="cable"></i>Cable <i class="air"></i>Wi-Fi<span id="nd-unk" hidden> <i class="unk"></i>Not known</span></span></div>
+      <p id="nd-text" class="nd-text"></p><div id="nd-map" class="nd-scroll"></div>
+      ${FROM_KIOSK_VIEW ? `<p class="help">Returns to the wall screen by itself after 5 minutes without use.</p>` : ""}`;
+    $("#nd-off").addEventListener("change", (e) => { MAP.offline = e.target.checked; viewDiagram(LAST_SNAP); });
+    toolsKioskReturn();
+  }
+  const [addr, isp] = [x.exposure?.public_ip, coreFacts({ name: "Internet" }, x)[1].find((f) => f !== x.exposure?.public_ip)];
+  const cell = (x.uplink?.cells || [])[0], sp = (x.speed?.history || []).filter((s) => s.ok).pop(), net = m.status(/^internet( connection)?$/i);
+  const html = `<ul class="nd-root"><li class="nd"><div class="nd-box nd-net ${net === "down" ? "down" : "up"}">
+      <span class="nd-role">Internet</span><b>${esc(isp || "Internet provider")}</b>${addr ? `<span class="mono">${esc(addr)}</span>` : ""}
+      ${cell ? `<span>${esc(cell.tech || "")}${cell.bars != null ? `, ${Math.round(cell.bars)} bars` : ""}${cell.quality ? ` (${esc(cell.quality)})` : ""}</span>` : ""}
+      ${sp ? `<span>${Math.round(sp.down_mbps)} down / ${Math.round(sp.up_mbps)} up Mbps</span>` : ""}${net === "down" ? `<span class="weak">not responding</span>` : ""}</div>
+      <ul class="nd-kids">${mapNode(m.root)}</ul></li></ul>
+    ${x.topology ? "" : `<p class="help">Sign in to the router in the admin view to see which devices use cable or Wi-Fi, and any switches and access points. Until then every device is drawn on the router.</p>`}`;
+  const text = mapSummary(m), map = $("#nd-map");
+  $("#nd-unk").hidden = !html.includes('class="nd unk"');
+  if ($("#nd-text").dataset.html !== text) { $("#nd-text").innerHTML = text; $("#nd-text").dataset.html = text; }
+  if (map.dataset.html !== html) { map.innerHTML = html; map.dataset.html = html; }       // unchanged: keep scroll and selection
 }
 
 // ---------------------------------------------------------------- Tools page (?view=tools)
