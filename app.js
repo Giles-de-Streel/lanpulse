@@ -9,7 +9,7 @@ const FROM_KIOSK_VIEW = VIEW && params.get("from") === "kiosk";
 const TILE_VIEWS = { "net-devices": ["devices", "See every device"], "net-weak-wifi": ["wifi", "See every device's signal"] };
 function viewHref(view) {
   const p = new URLSearchParams(location.search);
-  ["kiosk", "admin", "from", "r", "view", "show"].forEach((k) => p.delete(k));
+  ["kiosk", "admin", "from", "r", "view", "show", "q", "tool", "target", "back"].forEach((k) => p.delete(k));
   p.set("view", view);
   if (KIOSK) p.set("from", "kiosk");
   return `./?${p}`;
@@ -1737,7 +1737,7 @@ setInterval(loadBoxSettings, 60_000);
 
 // ---------------------------------------------------------------- detail pages (?view=devices | wifi)
 // starting filter: ?show=… if given, else the devices page opens on the devices online now
-const viewState = { filter: params.get("show") || (VIEW === "history" ? "7" : VIEW === "devices" ? "online" : "all"), q: "", sort: null, dir: 1 };
+const viewState = { filter: params.get("show") || (VIEW === "history" ? "7" : VIEW === "devices" ? "online" : "all"), q: (params.get("q") || "").toLowerCase(), sort: null, dir: 1 };
 const RATING = [[-50, "excellent", "Excellent"], [-67, "good", "Good"], [-70, "fair", "Fair"], [-80, "weak", "Weak"], [-999, "poor", "Poor"]];
 const rate = (rssi) => (rssi == null ? null : RATING.find(([min]) => rssi >= min));
 
@@ -1786,10 +1786,11 @@ function renderView(snap) {
       : VIEW === "wifi"
       ? [["all", "All"], ["poor", "Poor"], ["weak", "Weak"], ["fair", "Fair"], ["good", "Good"], ["excellent", "Excellent"]]
       : [["all", "All"], ["online", "Online"], ["new", "New"], ["offline", "Offline"], ["wired", "Wired"], ["wifi", "Wi-Fi"], ["weak", "Weak signal"], ["unnamed", "Unnamed"]];
-    const tools = VIEW === "devices" ? `<a class="button ghost" href="${viewHref("tools")}">Network tools</a>` : "";
+    const tools = (VIEW === "devices" ? `<a class="button ghost" href="${pageHref("tools")}">Network tools</a>` : "")
+      + (VIEW === "history" ? "" : `<a class="button ghost" href="${pageHref("diagram")}">Network diagram</a>`);
     v.innerHTML = `
       <div class="view-bar">${back}${tools}
-        <input id="v-q" type="search" placeholder="${VIEW === "history" ? "Search by device or check name…" : "Search name, IP, MAC, maker, access point…"}" autocomplete="off">
+        <input id="v-q" type="search" placeholder="${VIEW === "history" ? "Search by device or check name…" : "Search name, IP, MAC, maker, access point…"}" autocomplete="off" value="${esc(viewState.q)}">
         ${FROM_KIOSK_VIEW ? "" : `<button type="button" id="v-csv" class="ghost" title="Download what's shown below as a spreadsheet file">⬇ CSV</button>`}
         <div class="chips" id="v-filters">${filters.map(([k, l]) => `<button class="chip${k === viewState.filter ? " on" : ""}" data-f="${k}">${l} <span></span></button>`).join("")}</div>
       </div>
@@ -2085,7 +2086,83 @@ function spark(v) {
 // Internet -> router -> switches / access points -> devices, drawn from what the router adapter, the device finder
 // and the network checks report. Solid lines are cables, dashed lines are Wi-Fi. Nested lists, so it reads in order
 // without the lines too.
-const MAP = { offline: false };
+const MAP = { offline: false, model: null };
+
+// Link from a detail page to another one, optionally with its search, filter or tool filled in; keeps the way back to the wall screen
+function pageHref(view, extra = {}) {
+  const p = new URLSearchParams(viewHref(view).slice(3));
+  if (FROM_KIOSK_VIEW) p.set("from", "kiosk");
+  for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v);
+  return `./?${p}`;
+}
+
+// Details of whatever was clicked in the diagram, with links to the same thing on the other pages
+function mapDetails(title, rows, links) {
+  $("#item-body").innerHTML = `<h2>${title}</h2>
+    <table class="item-table"><tbody>${rows.filter(([, v]) => v).map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("")}</tbody></table>
+    <p class="nd-links">${links.filter(Boolean).map(([label, view, extra]) => `<a class="button ghost" href="${esc(pageHref(view, extra))}">${label}</a>`).join("")}</p>`;
+  const d = $("#item-dialog");
+  if (!d.open) d.showModal();
+}
+const dbmText = (v) => (v == null ? "" : `<span class="${v < WEAK_RSSI ? "weak" : ""}">${rate(v)[2]}, ${Math.round(v)} dBm</span>`);
+
+function openMapDevice(d, x) {
+  const l = d.link || {}, q = (x.wifi_quality || {})[(d.mac || "").toUpperCase()], find = (d.mac || d.ip || "").toLowerCase();
+  mapDetails(`${devLabel(d)}${d.new ? ` <span class="chip warn">new</span>` : ""}`, [
+    ["Status", d.online ? "Online" : `Offline${d.last_seen ? `, last seen ${esc(ago(d.last_seen))}` : ""}`],
+    ["IP address", d.ip && `<span class="mono">${esc(d.ip)}</span>`],
+    ["MAC address", d.mac && `<span class="mono">${esc(d.mac.toUpperCase())}</span>${d.random_mac ? " (private, changes)" : ""}`],
+    ["Maker", esc(d.vendor || "")],
+    ["Looks like", d.hint && esc(d.hint)],
+    ["Connection", d.link ? linkText({ ...l, rssi: null }) : "Not reported by the router"],
+    ["Signal now", dbmText(l.rssi)],
+    ["Signal, last 24 h", q && q.typical != null && `usually ${Math.round(q.typical)} dBm, lowest ${Math.round(q.low)} dBm${q.reason ? ` (${esc(q.reason)})` : ""}`],
+    ["First seen", d.first_seen && esc(ago(d.first_seen))],
+    ["Clues", (d.clues || []).map(esc).join("<br>")],
+  ], [
+    l.type === "wifi" && ["Wi-Fi signal", "wifi", { q: find }],
+    ["On the Devices page", "devices", { show: "all", q: find }],
+    d.ip && ["Ping it", "tools", { tool: "ping", target: d.ip }],
+  ]);
+}
+
+function openMapNode(n, m) {
+  const up = n === m.root ? m.x.uplink : null, b = n.backhaul, on = n.devices.filter((d) => d.online), by = (t) => on.filter((d) => d.link?.type === t).length;
+  mapDetails(esc(n.name), [
+    ["Type", ROLE[n.role] || "Network equipment"],
+    ["Status", n.online === false ? `<span class="weak">Not responding</span>` : "Working"],
+    ["Model", esc(n.model || "")],
+    ["IP address", n.ip && `<span class="mono">${esc(n.ip)}</span>`],
+    ["MAC address", n.mac && `<span class="mono">${esc(n.mac.toUpperCase())}</span>`],
+    ["Firmware", esc(n.firmware || "")],
+    ["Running for", up?.uptime_s != null && up.model && n.model && up.model.includes(n.model) && `${(up.uptime_s / 86400).toFixed(1)} days`],
+    ["Connected to", b && linkText(b)],
+    ["Devices online", `${on.length}${on.length ? ` (${[by("wired") && `${by("wired")} by cable`, by("wifi") && `${by("wifi")} by Wi-Fi`].filter(Boolean).join(", ") || "connection not known"})` : ""}`],
+  ], [
+    by("wifi") > 0 && ["Wi-Fi signal", "wifi", { q: m.nodes.length > 1 ? n.name.toLowerCase() : "" }],
+    by("wired") > 0 && ["Wired devices", "devices", { show: "wired", q: m.nodes.length > 1 ? n.name.toLowerCase() : "" }],
+    n === m.root && m.x.history && ["History", "history", { q: "router" }],
+    n.ip && ["Ping it", "tools", { tool: "ping", target: n.ip }],
+  ]);
+}
+
+function openMapInternet(m) {
+  const x = m.x, e = x.exposure || {}, u = e.upnp || {}, sp = (x.speed?.history || []).filter((s) => s.ok).pop(), net = m.status(/^internet( connection)?$/i);
+  mapDetails("Internet", [
+    ["Status", net === "down" ? `<span class="weak">Not responding</span>` : net === "up" ? "Working" : ""],
+    ["Provider", esc(x.uplink?.provider || sp?.isp || "")],
+    ["Public address", e.public_ip && `<span class="mono">${esc(e.public_ip)}</span>`],
+    ["Cellular signal", (x.uplink?.cells || []).map((c) => esc([c.tech, (c.bands || []).join(" "), c.bars != null && `${Math.round(c.bars)} bars`, c.rsrp != null && `RSRP ${c.rsrp} dBm`, c.sinr != null && `SINR ${c.sinr} dB`, c.quality].filter(Boolean).join(", "))).join("<br>")],
+    ["Last speed test", sp && `${Math.round(sp.down_mbps)} down / ${Math.round(sp.up_mbps)} up Mbps, ${Math.round(sp.ping_ms)} ms, ${esc(ago(sp.at))}`],
+    ["Router layout", esc(e.nat || "")],
+    ["Ports opened by devices", u.available === false ? "UPnP is off or not answering" : u.available ? `${(u.mappings || []).length}` : ""],
+    ["DNS servers", (x.dns_servers || []).map((s) => `<span class="mono">${esc(s)}</span>`).join("<br>")],
+  ], [
+    x.history && ["History", "history", { q: "internet" }],
+    ["Trace the route", "tools", { tool: "traceroute", target: "example.com" }],
+  ]);
+}
+
 
 function mapModel(snap) {
   const x = snap.extras || {}, core = (snap.groups || []).filter((g) => CORE_GROUPS.includes(g.name)).flatMap((g) => g.items);
@@ -2142,34 +2219,35 @@ function mapSummary(m) {
 
 function mapDevice(d) {
   const l = d.link || {}, r = l.type === "wifi" ? rate(l.rssi) : null;
-  const how = [l.type === "wifi" && l.band ? `${esc(l.band)} GHz` : "", l.rssi != null ? `<span class="${l.rssi < WEAK_RSSI ? "weak" : ""}">${r ? r[2] + ", " : ""}${Math.round(l.rssi)} dBm</span>` : "",
+  const how = [l.type === "wifi" && l.band ? `${esc(l.band)} GHz` : "", l.rssi != null ? `<a class="${l.rssi < WEAK_RSSI ? "weak" : ""}" href="${esc(pageHref("wifi", { q: (d.mac || d.ip || "").toLowerCase() }))}" title="See its signal on the Wi-Fi page">${r ? r[2] + ", " : ""}${Math.round(l.rssi)} dBm</a>` : "",
     !d.online ? "offline" : ""].filter(Boolean).join(" · ");
-  return `<li class="nd-dev${d.online ? "" : " off"}"><span class="sdot ${d.online ? "up" : ""}"></span>
-    <span class="nd-name">${devLabel(d)}${d.this_box ? ` <span class="chip">the lanpulse machine</span>` : ""}${d.new ? ` <span class="chip warn">new</span>` : ""}</span>
+  return `<li class="nd-dev nd-hit${d.online ? "" : " off"}"><span class="sdot ${d.online ? "up" : ""}"></span>
+    <span class="nd-name"><button type="button" class="nd-open" data-dev="${esc((d.mac || d.ip || "").toUpperCase())}">${devLabel(d)}</button>${d.this_box ? ` <span class="chip">the lanpulse machine</span>` : ""}${d.new ? ` <span class="chip warn">new</span>` : ""}</span>
     <span class="nd-ip mono">${esc(d.ip || "")}</span>${how ? `<span class="nd-how">${how}</span>` : ""}</li>`;
 }
 
-function mapGroup(label, cls, list) {
+function mapGroup(label, cls, list, href) {
   if (!list.length) return "";
   const ip = (s) => (s || "").split(".").reduce((a, n) => a * 256 + (+n || 0), 0);
   list.sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) || ip(a.ip) - ip(b.ip));
-  return `<li class="nd ${cls}"><div class="nd-box nd-group"><h3>${label}<span>${plural(list.length, "device")}</span></h3><ul class="nd-devs">${list.map(mapDevice).join("")}</ul></div></li>`;
+  return `<li class="nd ${cls}"><div class="nd-box nd-group"><h3><a href="${esc(href)}">${label} ↗</a><span>${plural(list.length, "device")}</span></h3><ul class="nd-devs">${list.map(mapDevice).join("")}</ul></div></li>`;
 }
 
 function mapNode(n, depth = 0) {
   const show = n.devices.filter((d) => MAP.offline || d.online), of = (t) => show.filter((d) => d.link?.type === t);
+  const q = MAP.model.nodes.length > 1 ? n.name.toLowerCase() : "";          // several boxes: only this one's devices
   const kids = n.kids.map((k) => mapNode(k, depth + 1)).join("")
-    + mapGroup("By cable", "cable", of("wired")) + mapGroup("By Wi-Fi", "air", of("wifi"))
-    + mapGroup("Connection not known", "unk", show.filter((d) => !["wired", "wifi"].includes(d.link?.type)));
+    + mapGroup("By cable", "cable", of("wired"), pageHref("devices", { show: "wired", q })) + mapGroup("By Wi-Fi", "air", of("wifi"), pageHref("wifi", { q }))
+    + mapGroup("Connection not known", "unk", show.filter((d) => !["wired", "wifi"].includes(d.link?.type)), pageHref("devices"));
   const b = n.backhaul, via = b ? `<span class="nd-via">${b.type === "wifi" ? "Wi-Fi link" : "Cable"}${b.band ? ` · ${esc(b.band)} GHz` : ""}${b.rssi != null ? ` · <span class="${b.rssi < WEAK_RSSI ? "weak" : ""}">${Math.round(b.rssi)} dBm</span>` : ""}${b.rate_mbps ? ` · ${Math.round(b.rate_mbps)} Mbps` : ""}</span>` : "";
-  return `<li class="nd ${depth && b?.type === "wifi" ? "air" : "cable"}"><div class="nd-box nd-equip ${n.online === false ? "down" : "up"}">
-      <span class="nd-role">${ROLE[n.role] || "Network equipment"}</span><b>${esc(n.name)}</b>
+  return `<li class="nd ${depth && b?.type === "wifi" ? "air" : "cable"}"><div class="nd-box nd-hit nd-equip ${n.online === false ? "down" : "up"}">
+      <span class="nd-role">${ROLE[n.role] || "Network equipment"}</span><b><button type="button" class="nd-open" data-node="${MAP.model.nodes.indexOf(n)}">${esc(n.name)}</button></b>
       ${n.model && !n.name.includes(n.model) ? `<span>${esc(n.model)}</span>` : ""}${n.ip ? `<span class="mono">${esc(n.ip)}</span>` : ""}
       ${via}${n.online === false ? `<span class="weak">not responding</span>` : ""}</div>${kids ? `<ul class="nd-kids">${kids}</ul>` : ""}</li>`;
 }
 
 function viewDiagram(snap) {
-  const v = $("#view"), m = mapModel(snap), x = m.x;
+  const v = $("#view"), m = MAP.model = mapModel(snap), x = m.x;
   if (!v.dataset.built) {
     v.dataset.built = "diagram";
     const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>` : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
@@ -2178,12 +2256,20 @@ function viewDiagram(snap) {
       <p id="nd-text" class="nd-text"></p><div id="nd-map" class="nd-scroll"></div>
       ${FROM_KIOSK_VIEW ? `<p class="help">Returns to the wall screen by itself after 5 minutes without use.</p>` : ""}`;
     $("#nd-off").addEventListener("change", (e) => { MAP.offline = e.target.checked; viewDiagram(LAST_SNAP); });
+    $("#nd-map").addEventListener("click", (e) => {
+      const b = e.target.closest(".nd-open"), m = MAP.model;
+      if (!b) return;
+      if (b.dataset.net) return openMapInternet(m);
+      if (b.dataset.node) return openMapNode(m.nodes[+b.dataset.node], m);
+      const d = m.all.find((d) => (d.mac || d.ip || "").toUpperCase() === b.dataset.dev);
+      if (d) openMapDevice(d, m.x);
+    });
     toolsKioskReturn();
   }
   const [addr, isp] = [x.exposure?.public_ip, coreFacts({ name: "Internet" }, x)[1].find((f) => f !== x.exposure?.public_ip)];
   const cell = (x.uplink?.cells || [])[0], sp = (x.speed?.history || []).filter((s) => s.ok).pop(), net = m.status(/^internet( connection)?$/i);
-  const html = `<ul class="nd-root"><li class="nd"><div class="nd-box nd-net ${net === "down" ? "down" : "up"}">
-      <span class="nd-role">Internet</span><b>${esc(isp || "Internet provider")}</b>${addr ? `<span class="mono">${esc(addr)}</span>` : ""}
+  const html = `<ul class="nd-root"><li class="nd"><div class="nd-box nd-hit nd-net ${net === "down" ? "down" : "up"}">
+      <span class="nd-role">Internet</span><b><button type="button" class="nd-open" data-net="1">${esc(isp || "Internet provider")}</button></b>${addr ? `<span class="mono">${esc(addr)}</span>` : ""}
       ${cell ? `<span>${esc(cell.tech || "")}${cell.bars != null ? `, ${Math.round(cell.bars)} bars` : ""}${cell.quality ? ` (${esc(cell.quality)})` : ""}</span>` : ""}
       ${sp ? `<span>${Math.round(sp.down_mbps)} down / ${Math.round(sp.up_mbps)} up Mbps</span>` : ""}${net === "down" ? `<span class="weak">not responding</span>` : ""}</div>
       <ul class="nd-kids">${mapNode(m.root)}</ul></li></ul>
