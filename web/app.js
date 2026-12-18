@@ -253,7 +253,22 @@ const gOrder = (g) => (g.name === "Network equipment" ? 0 : ["lanpulse machine",
 // The basic connection group (the lanpulse machine's starter list calls it "Network"; the demo calls it "Internet")
 // is shown as a row of small status chips inside the banner instead of as tiles.
 const CORE_GROUPS = ["Network", "Internet"];
-function renderBannerNet(core, dns = []) {
+// Short facts under each connection check in the banner: [label for the tooltip, values]. Unknown ones are left out.
+function coreFacts(i, x) {
+  if (i.kind === "dns" || /^name lookups/i.test(i.name)) return ["DNS servers", x.dns_servers || []];
+  if (/^router$/i.test(i.name)) {
+    const gw = x.netcheck?.gateway || x.network?.gateway;
+    const node = (x.topology?.nodes || []).find((n) => n.role === "router" && (!gw || n.ip === gw));
+    return ["Router", [gw, node && (node.model || node.name)].filter(Boolean)];
+  }
+  if (/^internet( connection)?$/i.test(i.name)) {
+    const isp = x.uplink?.provider || (x.speed?.history || []).filter((s) => s.ok && s.isp).pop()?.isp;
+    return ["Public address and provider", [x.exposure?.public_ip, isp].filter(Boolean)];
+  }
+  return ["", []];
+}
+
+function renderBannerNet(core, x = {}) {
   let el = $("#banner-net");
   if (!core) { if (el) el.remove(); return; }
   if (!el) {
@@ -271,11 +286,11 @@ function renderBannerNet(core, dns = []) {
     const up = i.uptime_24h != null ? Math.max(0, Math.min(1, i.uptime_24h)) : i.status === "up" ? 1 : 0;
     const mid = i.status === "up" ? (i.latency_ms != null ? `${Math.round(i.latency_ms)}<small>ms</small>` : "✓")
       : i.status === "down" ? "✕" : "…";
-    const servers = i.kind === "dns" || /^name lookups/i.test(i.name) ? dns : [];   // the DNS servers in use, under their own check
+    const [label, facts] = coreFacts(i, x);
     const tip = `${i.name}: ${LABEL[i.status] || i.status}${i.uptime_24h != null ? ` · ${pct(i.uptime_24h)} of the last 24 h` : ""}${i.message ? ` · ${i.message}` : ""}`
-      + (servers.length ? ` · DNS servers: ${servers.join(", ")}` : "");
+      + (facts.length ? ` · ${label}: ${facts.join(", ")}` : "");
     return `<button type="button" class="bnet-item ${esc(i.status)}" data-item="${esc(i.id)}" title="${esc(tip)}" style="--share:${up.toFixed(4)}">
-      <span class="pie" aria-hidden="true"><span>${mid}</span></span><b>${esc(i.name)}</b>${servers.slice(0, 3).map((s) => `<small class="bnet-dns mono">${esc(s)}</small>`).join("")}</button>`;
+      <span class="pie" aria-hidden="true"><span>${mid}</span></span><b>${esc(i.name)}</b>${facts.slice(0, 3).map((s) => `<small class="bnet-fact${/^[\da-f:.]+$/i.test(s) ? " mono" : ""}">${esc(s)}</small>`).join("")}</button>`;
   }).join("");
   el.append(analogClock());        // analogue clock to the right of the pies
 }
@@ -367,7 +382,7 @@ function render(snap) {
   // the basic connection checks (Router, Internet, Name lookups) sit inside the banner, not as a group of tiles
   const core = (snap.groups || []).find((g) => CORE_GROUPS.includes(g.name) && g.items.length <= 4);
   const coreIds = new Set(core ? core.items.map((i) => i.id) : []);
-  renderBannerNet(core, snap.extras?.dns_servers);
+  renderBannerNet(core, snap.extras || {});
   // only what's not responding is listed here; the amber "worth a look" items already stand out as
   // tiles further down the page (the banner still counts them: "3 to look at")
   const down = flagged.filter((i) => i.status === "down");

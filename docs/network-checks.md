@@ -153,6 +153,12 @@ timeline gets a "lanpulse machine restarted" entry saying how long monitoring wa
 last snapshot before the reboot). Gaps over 15 minutes are flagged as a possible power cut or switch-off.
 Restarting only the collector (updates) is not logged.
 
+## Facts under the pies
+
+Under Router: its address and model (model needs a router adapter). Under Internet: the public address and the
+provider (from the uplink check, otherwise the last speed test). Under Name lookups: the DNS servers in use.
+Anything not known is left out.
+
 ## Clock
 
 An analogue clock sits to the right of the Router / Internet / Name lookups pies. The status banner shows the date and time of the device viewing the page (ticking) and whether that

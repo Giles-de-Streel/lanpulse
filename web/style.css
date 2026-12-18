@@ -493,7 +493,7 @@ html.kiosk .sd-list { scrollbar-width: auto; }
 .banner .bnet + .clock { margin-left: 0; }
 .bnet-item { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .2rem; background: none; color: var(--text); border: 0; }
 .bnet-item b { font-size: .9rem; }
-.bnet-dns { margin-top: -.2rem; color: var(--muted); font-size: .75rem; line-height: 1.2; white-space: nowrap; }   /* DNS servers under Name lookups */
+.bnet-fact { margin-top: -.2rem; color: var(--muted); font-size: .75rem; line-height: 1.2; white-space: nowrap; }   /* addresses and names under each check */
 /* pie: status colour for the share of 24 h it was working, red for the rest; hole in the middle for the reading */
 .bnet-item .pie { --c: var(--up); width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
                   background: conic-gradient(var(--c) calc(var(--share) * 1turn), var(--down) 0); }
@@ -509,7 +509,7 @@ html.kiosk .sd-list { scrollbar-width: auto; }
 body.k-mini .bnet-item .pie { width: 48px; height: 48px; }
 body.k-mini .bnet-item .pie > span { width: 36px; height: 36px; font-size: .8rem; }
 @media (max-width: 900px) { .banner .bnet { flex-basis: 100%; justify-content: flex-start; } }
-/* analogue clock, right of the pies; gauges line up at the top when one has extra lines (DNS servers) */
+/* analogue clock, right of the pies; gauges line up at the top when one has more lines under it */
 .banner .bnet { align-items: flex-start; }
 .bnet .aclock { align-self: center; }
 .aclock { width: 84px; height: 84px; flex: none; margin-left: .2rem; }
