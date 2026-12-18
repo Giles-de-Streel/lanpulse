@@ -350,6 +350,7 @@ body.k-mini .cntp { display: none; }
 .banner .crow:not(:first-child) .ct { font-size: 1.05rem; font-weight: 600; }   /* lanpulse machine + internet: smaller than your own device's time */
 @media (max-width: 900px) { .banner { flex-wrap: wrap; } .banner .clock { padding-left: 0; } }
 body.k-mini .banner .crow .cstate { display: none; }
+body.k-mini .banner .cgrid { grid-template-columns: auto auto; }   /* two columns once the state is hidden, so rows stay together */
 
 /* this network (admin view) */
 .net-card { grid-column: 1 / -1; }
@@ -492,22 +493,22 @@ html.kiosk .sd-list { scrollbar-width: auto; }
 .banner .bnet { flex: 1; display: flex; justify-content: center; gap: 1.6rem; align-self: center; }
 .banner .bnet + .clock { margin-left: 0; }
 .bnet-item { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .2rem; background: none; color: var(--text); border: 0; }
-.bnet-item b { font-size: .9rem; }
-.bnet-fact { margin-top: -.2rem; color: var(--muted); font-size: .75rem; line-height: 1.2; white-space: nowrap; }   /* addresses and names under each check */
+.bnet-item b { font-size: 1.05rem; }
+.bnet-fact { margin-top: -.2rem; color: var(--text); font-size: .95rem; line-height: 1.25; white-space: nowrap; }   /* addresses and names under each check */
 /* pie: status colour for the share of 24 h it was working, red for the rest; hole in the middle for the reading */
-.bnet-item .pie { --c: var(--up); width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+.bnet-item .pie { --c: var(--up); width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
                   background: conic-gradient(var(--c) calc(var(--share) * 1turn), var(--down) 0); }
-.bnet-item .pie > span { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; align-content: center;
-                         background: var(--card); font-weight: 700; font-size: .95rem; line-height: 1; }
-.bnet-item .pie small { font-size: .65rem; font-weight: 500; color: var(--muted); }
+.bnet-item .pie > span { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; align-content: center;
+                         background: var(--card); font-weight: 700; font-size: .85rem; line-height: 1; }
+.bnet-item .pie small { font-size: .6rem; font-weight: 500; color: var(--muted); }
 .bnet-item.warn .pie, .bnet-item.pending .pie { --c: var(--pending); }
 .bnet-item.maintenance .pie { --c: var(--maint); }
 .bnet-item.unknown .pie { --c: var(--unknown); }
 .bnet-item.down .pie { animation: pulse 1.6s infinite; }
 .bnet-item.down .pie > span { color: var(--down); }
 .bnet-item:hover .pie { box-shadow: 0 0 0 3px #0f766e55; }
-body.k-mini .bnet-item .pie { width: 48px; height: 48px; }
-body.k-mini .bnet-item .pie > span { width: 36px; height: 36px; font-size: .8rem; }
+body.k-mini .bnet-item .pie { width: 40px; height: 40px; }
+body.k-mini .bnet-item .pie > span { width: 31px; height: 31px; font-size: .75rem; }
 @media (max-width: 900px) { .banner .bnet { flex-basis: 100%; justify-content: flex-start; } }
 /* analogue clock, right of the pies; gauges line up at the top when one has more lines under it */
 .banner .bnet { align-items: flex-start; }
@@ -666,4 +667,69 @@ body:not(.kiosk) .tile { scroll-margin-top: 4rem; }        /* banner links to a 
   body:not(.kiosk) :is(header, .right, .box-ips) { flex-wrap: wrap; }
   body:not(.kiosk) .right { min-width: 0; white-space: normal; }
   body:not(.kiosk) .bnet { flex-wrap: wrap; }
+}
+/* banner with facts under the checks: keep the clock readable on smaller screens */
+@media (min-width: 901px) and (max-width: 1500px) {
+  .banner .bnet { gap: .9rem; }
+  .bnet-fact { font-size: .85rem; }
+}
+@media (min-width: 901px) and (max-width: 1250px) {        /* checks on their own row under the status and the clock */
+  .banner:has(.bnet):has(#banner-list[hidden]) { grid-template-columns: auto 1fr auto; row-gap: .6rem; }
+  .banner:has(.bnet):has(#banner-list[hidden]) .bnet { grid-column: 1 / -1; grid-row: 2; }
+  .banner:has(.bnet):has(#banner-list:not([hidden])) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "dot title clock" ". sub clock" "pies pies pies" "list list list";
+  }
+}
+
+/* ---------- Network diagram (?view=diagram): a left-to-right tree; lines are drawn by each item ---------- */
+.nd-text { max-width: 75rem; margin: .4rem 0 1rem; }
+.nd-opt { display: inline-flex; align-items: center; gap: .4rem; }
+.nd-key { margin-left: auto; color: var(--muted); font-size: .9rem; }
+.nd-key i { display: inline-block; width: 2rem; margin: 0 .35rem .25rem .8rem; border-top: 3px solid var(--nd-line); }
+.nd-key i.air { border-top-style: dashed; }
+.nd-key i.unk { border-top-style: dotted; border-top-color: var(--muted); }
+#view { --nd-line: #0f766e; }
+:root[data-theme="dark"] #view { --nd-line: #7fd6cb; }
+.nd-scroll { overflow-x: auto; padding-bottom: .6rem; }
+.nd-root, .nd-kids, .nd-devs { list-style: none; margin: 0; padding: 0; }
+.nd { position: relative; display: flex; align-items: center; }
+.nd-kids { position: relative; display: flex; flex-direction: column; margin-left: 1.6rem; flex: 1 1 auto; }
+.nd-kids > .nd { padding: .4rem 0 .4rem 1.8rem; }
+.nd-kids::before { content: ""; position: absolute; left: -1.6rem; top: 50%; width: 1.6rem; border-top: 3px solid var(--nd-line); }
+.nd-kids > .nd::before { content: ""; position: absolute; left: 0; top: 50%; width: 1.8rem; border-top: 3px solid var(--nd-line); }
+.nd-kids > .nd.air::before, .nd-kids:has(> .nd.air:only-child)::before { border-top-style: dashed; }
+.nd-kids > .nd.unk::before, .nd-kids:has(> .nd.unk:only-child)::before { border-top-style: dotted; border-top-color: var(--muted); }
+.nd-kids > .nd::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 3px solid var(--nd-line); }
+.nd-kids > .nd:first-child::after { top: 50%; }
+.nd-kids > .nd:last-child::after { bottom: calc(50% - 3px); }
+.nd-kids > .nd:only-child::after { display: none; }
+.nd-box { position: relative; z-index: 1; flex: none; display: flex; flex-direction: column; padding: .7rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.nd-box > b { font-size: 1.05rem; }
+.nd-box > span { font-size: .9rem; }
+.nd-net, .nd-equip { width: 14.5rem; border-left: 6px solid var(--up); }
+.nd-net.down, .nd-equip.down { border-left-color: var(--down); background: var(--down-bg); }
+.nd-net { border-radius: 2.2rem; padding-left: 1.4rem; }
+.nd-role, .nd-via { color: var(--muted); }
+.nd-group { flex: 0 1 auto; min-width: 19rem; }
+.nd-group h3 { margin: 0 0 .35rem; font-size: 1rem; display: flex; gap: .6rem; align-items: baseline; }
+.nd-group h3 span { font-weight: 400; font-size: .85rem; color: var(--muted); }
+.nd-devs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .1rem 1.4rem; }
+.nd-kids .nd-group { flex: 1 1 auto; }
+.nd-dev { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: .5rem; align-items: baseline; align-content: start; padding: .25rem 0; border-top: 1px solid var(--line); }
+.nd-name { overflow-wrap: anywhere; }
+.nd-ip { font-size: .85rem; }
+.nd-how { grid-column: 2 / -1; color: var(--muted); font-size: .82rem; }
+.nd-dev.off { opacity: .65; }
+@media (max-width: 1000px) {                               /* narrow: top to bottom, indented */
+  .nd { display: block; }
+  .nd-net, .nd-equip { width: auto; max-width: 24rem; }
+  .nd-group { min-width: 0; }
+  .nd-devs { grid-template-columns: minmax(0, 1fr); }
+  .nd-kids { margin-left: 1rem; }
+  .nd-kids > .nd { padding: .7rem 0 0 1.3rem; }
+  .nd-kids::before { display: none; }
+  .nd-kids > .nd::before { top: 2.2rem; width: 1.3rem; }
+  .nd-kids > .nd::after, .nd-kids > .nd:first-child::after, .nd-kids > .nd:only-child::after { display: block; top: 0; bottom: 0; }
+  .nd-kids > .nd:last-child::after { bottom: auto; height: 2.3rem; }
 }

@@ -52,7 +52,7 @@ Forgot the password? On the lanpulse machine: `sudo rm /opt/monitor/config/setti
 
 ## Detail pages
 
-The **Devices**, **Wi-Fi signal**, **History** and **Tools** buttons under the banner open full pages.
+The **Devices**, **Wi-Fi signal**, **History**, **Tools** and **Network diagram** buttons under the banner open full pages.
 Devices and Wi-Fi signal are
 not shown as tiles or counted as issues on the dashboard, because both change constantly; the snapshot
 still carries them as low-priority items for other consumers. The pages are
@@ -91,6 +91,14 @@ keeps what you type across the 30-second refreshes.
 The **Tools** button under the banner (`?view=tools`) runs ping, traceroute, MTR, nslookup, dig, the
 ARP table, ARP scan, port checks, nmap, TLS cipher checks, whois, web checks and Wake-on-LAN from the lanpulse machine. No sign-in is needed.
 See [network-tools.md](network-tools.md).
+
+## Network diagram page
+
+The **Network diagram** button under the banner (`?view=diagram`) draws internet, router, switches and access
+points, and the devices on each, with a short description in words. Solid lines are cables, dashed lines are Wi-Fi, dotted lines
+are connections the router doesn't report.
+It uses the router adapter's equipment and connection types (`extras.topology`, `extras.clients`); without one, every
+device is drawn on the router. A device behind a switch the router can't identify is drawn on the router too.
 
 ## History page
 
