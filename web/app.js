@@ -2001,7 +2001,7 @@ function viewDevices(x) {
 function viewWifi(x) {
   const wifi = (x.clients || []).filter((c) => c.link?.type === "wifi");
   if (!wifi.length) {
-    $("#v-summary").innerHTML = `<p class="warning">No signal data yet. Sign in to the admin view and connect your router: it reports each Wi-Fi device's signal.</p>`;
+    $("#v-summary").innerHTML = `<p class="warning">No signal data yet. Sign in to the admin view and connect your router: it reports each Wi-Fi device's signal.</p>${nearbyNetworks(x)}`;
     $("#v-table").innerHTML = "";
     return;
   }
@@ -2034,7 +2034,8 @@ function viewWifi(x) {
       A camera or sensor belongs where it shows <i>Good spot</i>; single bad readings are filtered out. Routers report signal strength only, so this measures the link, not movement in the room.</p>
     ${liveHtml}
     ${Object.keys(aps).length > 1 ? `<details open><summary>By access point</summary><div class="panel"><table><thead><tr><th>Access point</th><th>Devices</th><th>Average</th><th>Weakest</th></tr></thead><tbody>${apRows}</tbody></table></div></details>` : ""}
-    ${nodes.length ? `<details open><summary>Mesh backhaul (access point to access point)</summary><div class="panel"><table><thead><tr><th>Access point</th><th>24 h</th><th>Dips to</th><th>Placement</th></tr></thead><tbody>${nodeRows}</tbody></table></div></details>` : ""}`;
+    ${nodes.length ? `<details open><summary>Mesh backhaul (access point to access point)</summary><div class="panel"><table><thead><tr><th>Access point</th><th>24 h</th><th>Dips to</th><th>Placement</th></tr></thead><tbody>${nodeRows}</tbody></table></div></details>` : ""}
+    ${nearbyNetworks(x)}`;
   const lb = $("#wifi-live");
   if (lb) lb.onclick = async () => {
     lb.disabled = true;
@@ -2073,6 +2074,33 @@ function viewWifi(x) {
     rows: rows.map((c) => { const a = qa(c) || {}; return [c.name || "", c.ip || "", (c.mac || "").toUpperCase(), c.link.node || "", c.link.band ?? "",
       c.link.rssi != null ? Math.round(c.link.rssi) : "", rate(c.link.rssi)?.[2] || "", c.link.rate_mbps ? Math.round(c.link.rate_mbps) : "",
       a.typical ?? "", a.low ?? "", a.swing ?? "", a.gaps ?? "", PLACE[a.verdict] || "", a.reason || ""]; }) };
+}
+
+// Nearby networks: every access point the lanpulse machine's own Wi-Fi adapter heard in netcheck's
+// last airspace scan (extras.airspace, every 10 min). Yours first, then the strongest neighbours.
+function nearbyNetworks(x) {
+  const a = x.airspace;
+  if (!a || !(a.networks || []).length) return "";
+  const nets = a.networks, mine = nets.filter((n) => n.own), others = nets.length - mine.length;
+  const sig = (v) => {
+    if (v == null) return "";
+    const r = rate(v), p = Math.max(4, Math.min(100, (v + 95) * 100 / 55));
+    return `<span class="sigbar"><i class="${r ? r[1] : ""}" style="width:${p.toFixed(0)}%"></i></span> ${Math.round(v)} dBm`;
+  };
+  const sec = (s) => (/Open|old/.test(s || "") ? `<span class="weak">${esc(s)}</span>` : esc(s || ""));
+  const name = (n) => n.ssid ? esc(n.ssid) + (n.own_extra ? ` <span class="help">(guest/extra)</span>` : "")
+    : `<span class="help">${n.own_hidden ? "(hidden, yours)" : "(hidden)"}</span>`;
+  const rows = nets.map((n) => `<tr><td>${n.own ? "★" : ""}</td><td>${name(n)}</td><td class="mono">${esc((n.bssid || "").toUpperCase())}</td>
+    <td>${esc(n.band)} GHz</td><td>${n.channel}</td><td>${n.width_mhz ? `${n.width_mhz} MHz` : ""}</td><td class="sigcell">${sig(n.signal_dbm)}</td>
+    <td>${n.stations ?? ""}</td><td>${n.utilisation_pct != null ? `${n.utilisation_pct}%` : ""}</td><td>${sec(n.security)}</td></tr>`).join("");
+  const msgs = [...(a.problems || []).map((p) => `<li class="weak">${esc(p)}</li>`), ...(a.notes || []).map((p) => `<li>${esc(p)}</li>`)].join("");
+  const when = x.netcheck?.generated ? `, scanned ${ago(x.netcheck.generated)}` : "";
+  return `<details open><summary>Nearby networks (${mine.length} yours, ${others} neighbouring)</summary><div class="panel">
+    <p class="help">What the lanpulse machine's own Wi-Fi adapter (${esc(a.interface || "?")}) hears from where it sits${esc(when)}. ★ = your network.
+      Clients and airtime are reported by some access points only. Open networks with no password are flagged: a smart speaker or camera broadcasting one has usually lost its Wi-Fi settings.</p>
+    ${msgs ? `<ul class="facts">${msgs}</ul>` : ""}
+    <div class="scroll"><table><thead><tr><th></th><th>Network</th><th>Access point</th><th>Band</th><th>Ch</th><th>Width</th><th>Signal</th><th>Clients</th><th>Airtime</th><th>Security</th></tr></thead>
+    <tbody>${rows}</tbody></table></div></div></details>`;
 }
 
 // Placement figures from collector/wifiquality.py (extras.wifi_quality): 24 h verdict + sparkline.
