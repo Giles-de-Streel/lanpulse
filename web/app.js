@@ -301,7 +301,7 @@ function renderBannerNet(core, x = {}) {
 const ANALOG = { el: null };
 function analogClock() {
   if (ANALOG.el) return ANALOG.el;
-  // drawn like a watch: steel case and crown, a dark bezel with a mark every 5 minutes, then the dial
+  // drawn like a watch face (no crown, so it reads as a clock): steel case, a dark bezel with a mark every 5 minutes, then the dial
   const around = (count, draw) => Array.from({ length: count }, (_, k) => `<g transform="rotate(${k * (360 / count)} 50 50)">${draw(k)}</g>`).join("");
   const bezel = around(12, (k) => (k ? `<line class="bz" x1="50" y1="${k % 3 ? 5.6 : 4.9}" x2="50" y2="8.6"/>` : `<path class="bz12" d="M46.9 4.6h6.2L50 9z"/>`));
   const ticks = around(60, (k) => (k % 5 ? `<line class="mn" x1="50" y1="12.6" x2="50" y2="14.6"/>` : ""))
@@ -310,11 +310,10 @@ function analogClock() {
   const el = ANALOG.el = document.createElement("div");
   el.className = "aclock";
   el.setAttribute("role", "img");
-  el.innerHTML = `<svg viewBox="0 0 104 100" aria-hidden="true">
+  el.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">
     <defs><linearGradient id="aw-case" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fafbfc"/><stop offset=".35" stop-color="#b4bbc2"/><stop offset=".65" stop-color="#78818a"/><stop offset="1" stop-color="#d5dade"/></linearGradient>
       <linearGradient id="aw-lip" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#f3f5f7"/><stop offset="1" stop-color="#6b747d"/></linearGradient>
       <linearGradient id="aw-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c6a64"/><stop offset="1" stop-color="#0a2f2c"/></linearGradient></defs>
-    <rect class="crown" x="97.5" y="44.5" width="5.5" height="11" rx="1.6"/><path class="knurl" d="M99 47.2h3.6M99 50h3.6M99 52.8h3.6"/>
     <circle class="case" cx="50" cy="50" r="48.6"/><circle class="ring" cx="50" cy="50" r="46.2"/>${bezel}
     <circle class="lip" cx="50" cy="50" r="40"/><circle class="face" cx="50" cy="50" r="38.6"/>${ticks}
     <path class="h" d="M48.1 55L47.6 34 50 29l2.4 5-.5 21z"/><path class="m" d="M48.7 56.5L48.4 20 50 15.5 51.6 20l-.3 36.5z"/>
