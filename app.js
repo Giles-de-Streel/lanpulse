@@ -1795,7 +1795,7 @@ function renderView(snap) {
                                  : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
     const filters = VIEW === "history" ? [["1", "24 hours"], ["7", "7 days"], ["30", "30 days"]]
       : VIEW === "wifi"
-      ? [["all", "All"], ["poor", "Poor"], ["weak", "Weak"], ["fair", "Fair"], ["good", "Good"], ["excellent", "Excellent"]]
+      ? [["all", "All"], ["online", "Online"], ["poor", "Poor"], ["weak", "Weak"], ["fair", "Fair"], ["good", "Good"], ["excellent", "Excellent"]]
       : [["all", "All"], ["online", "Online"], ["new", "New"], ["offline", "Offline"], ["wired", "Wired"], ["wifi", "Wi-Fi"], ["weak", "Weak signal"], ["unnamed", "Unnamed"]];
     const tools = (VIEW === "devices" ? `<a class="button ghost" href="${pageHref("tools")}">Network tools</a>` : "")
       + (VIEW === "history" ? "" : `<a class="button ghost" href="${pageHref("diagram")}">Network diagram</a>`);
@@ -1847,11 +1847,13 @@ function downloadCsv() {
 }
 const isoOrEmpty = (t) => (t ? new Date(t).toISOString() : "");
 
-function sortable(cols, rows, render) {
-  // cols: [key, label, valueFn]; clicking a header sorts by it
+function sortable(cols, rows, render, first) {
+  // cols: [key, label, valueFn]; clicking a header sorts by it. first(row): optional group key that
+  // always sorts ahead of the clicked column (e.g. online devices stay at the top).
   if (viewState.sort) {
     const c = cols.find((k) => k[0] === viewState.sort);
     if (c) rows.sort((a, b) => {
+      if (first) { const g = first(a) - first(b); if (g) return g; }
       const A = c[2](a), B = c[2](b);
       if (A == null && B == null) return 0;
       if (A == null) return 1;
@@ -2008,7 +2010,8 @@ function viewWifi(x) {
   const withSig = wifi.filter((c) => c.link.rssi != null);
   const level = (c) => rate(c.link.rssi)?.[1] || "unknown";
   $("#v-filters").querySelectorAll(".chip").forEach((c) => {
-    $("span", c).textContent = c.dataset.f === "all" ? wifi.length : withSig.filter((w) => level(w) === c.dataset.f).length;
+    $("span", c).textContent = c.dataset.f === "all" ? wifi.length : c.dataset.f === "online" ? wifi.filter((w) => w.online).length
+      : withSig.filter((w) => level(w) === c.dataset.f).length;
   });
   const aps = {};
   for (const c of withSig) {
@@ -2028,6 +2031,7 @@ function viewWifi(x) {
     : `<p class="live-check"><button type="button" class="ghost" id="wifi-live">Live placement check</button> <span class="help">Placing a camera or access point? This asks the router every minute for 15 minutes instead of every 5, so you can try a spot and see the result.</span></p>`;
   $("#v-summary").innerHTML = `
     <div class="rates">${counts}${wifi.length > withSig.length ? ` <span class="help">${wifi.length - withSig.length} not reported</span>` : ""}</div>
+    <p class="help"><span class="sdot up"></span> ${wifi.filter((c) => c.online).length} of ${wifi.length} connected to the Wi-Fi now (as the router reports); they're listed first. Greyed-out rows are offline and show the last signal the router heard.</p>
     <p class="help">Signal as the router hears each device. Excellent −50 dBm or better · Good to −67 · Fair to −70 (video calls OK) · Weak to −80 · Poor below −80.
       For weak devices: move the router more centrally and higher, add a mesh point or access point near them, or use a cable for things that never move.</p>
     <p class="help"><b>Placement</b> judges the last 24 hours, not one reading: how weak the signal regularly gets (dips to), how much it swings, and whether the device dropped off.
@@ -2045,8 +2049,9 @@ function viewWifi(x) {
       else lb.disabled = false;
     } catch { lb.disabled = false; lb.insertAdjacentHTML("afterend", ` <span class="help">Only works on the lanpulse machine's own dashboard.</span>`); }
   };
-  const rows = wifi.filter((c) => viewState.filter === "all" || level(c) === viewState.filter).filter(matches);
-  if (!viewState.sort) rows.sort((a, b) => (a.link.rssi ?? 0) - (b.link.rssi ?? 0));
+  const rows = wifi.filter((c) => viewState.filter === "all" || (viewState.filter === "online" ? c.online : level(c) === viewState.filter)).filter(matches);
+  const offline = (c) => (c.online ? 0 : 1);
+  if (!viewState.sort) rows.sort((a, b) => (offline(a) - offline(b)) || ((a.link.rssi ?? 0) - (b.link.rssi ?? 0)));
   const bar = (r) => {
     if (r == null) return "";
     const p = Math.max(4, Math.min(100, (r + 95) * 100 / 55));
@@ -2054,7 +2059,7 @@ function viewWifi(x) {
   };
   const hasBand = wifi.some((c) => c.link.band), hasRate = wifi.some((c) => c.link.rate_mbps);
   sortable([
-    ["name", "Device", (c) => c.name || ""], ["ip", "IP address", (c) => ipNum(c.ip)], ["mac", "MAC address", (c) => (c.mac || "").toUpperCase()],
+    ["state", "", offline], ["name", "Device", (c) => c.name || ""], ["ip", "IP address", (c) => ipNum(c.ip)], ["mac", "MAC address", (c) => (c.mac || "").toUpperCase()],
     ["node", "Access point", (c) => c.link.node || ""],
     ...(hasBand ? [["band", "Band", (c) => (c.link.band ? +c.link.band : null)]] : []), ["rssi", "Signal", (c) => c.link.rssi ?? null],
     ["rating", "Rating", (c) => c.link.rssi ?? null], ...(hasRate ? [["rate", "Link speed", (c) => c.link.rate_mbps ?? null]] : []),
@@ -2062,16 +2067,17 @@ function viewWifi(x) {
     ["place", "Placement", (c) => PLACE_ORDER[qa(c)?.verdict] ?? null],
   ], rows, (c) => {
     const r = rate(c.link.rssi), a = qa(c);
-    return `<tr>
+    return `<tr class="${c.online ? "" : "off"}">
+      <td><span class="sdot ${c.online ? "up" : ""}" title="${c.online ? "online" : "offline"}"></span></td>
       <td>${esc(c.name || "") || `<span class="help">(no name)</span>`}</td><td>${esc(c.ip || "")}</td><td class="mono">${esc((c.mac || "").toUpperCase())}</td><td>${esc(c.link.node || "")}</td>
       ${hasBand ? `<td>${c.link.band ? `${c.link.band} GHz` : `<span class="help">not reported</span>`}</td>` : ""}
       <td class="sigcell">${bar(c.link.rssi)} ${c.link.rssi != null ? `${Math.round(c.link.rssi)} dBm` : `<span class="help">not reported</span>`}</td>
       <td>${r ? `<span class="rate ${r[1]}">${r[2]}</span>` : ""}</td>${hasRate ? `<td>${c.link.rate_mbps ? `${Math.round(c.link.rate_mbps)} Mbps` : ""}</td>` : ""}
       <td class="sigcell">${a ? `${spark(a.spark)} ${a.typical} dBm` : ""}</td><td>${a ? `${a.low} dBm` : ""}</td><td>${a ? placeChip(a) : ""}</td></tr>`;
-  });
-  CSV = { name: "wifi-signal", head: ["Device", "IP", "MAC", "Access point", "Band (GHz)", "Signal (dBm)", "Rating", "Link speed (Mbps)",
+  }, offline);
+  CSV = { name: "wifi-signal", head: ["Online", "Device", "IP", "MAC", "Access point", "Band (GHz)", "Signal (dBm)", "Rating", "Link speed (Mbps)",
     "Typical 24 h (dBm)", "Dips to (dBm)", "Swing (dB)", "Dropped off (24 h)", "Placement", "Why"],
-    rows: rows.map((c) => { const a = qa(c) || {}; return [c.name || "", c.ip || "", (c.mac || "").toUpperCase(), c.link.node || "", c.link.band ?? "",
+    rows: rows.map((c) => { const a = qa(c) || {}; return [c.online ? "yes" : "no", c.name || "", c.ip || "", (c.mac || "").toUpperCase(), c.link.node || "", c.link.band ?? "",
       c.link.rssi != null ? Math.round(c.link.rssi) : "", rate(c.link.rssi)?.[2] || "", c.link.rate_mbps ? Math.round(c.link.rate_mbps) : "",
       a.typical ?? "", a.low ?? "", a.swing ?? "", a.gaps ?? "", PLACE[a.verdict] || "", a.reason || ""]; }) };
 }
