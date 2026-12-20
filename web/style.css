@@ -765,3 +765,28 @@ body:not(.kiosk) .tile { scroll-margin-top: 4rem; }        /* banner links to a 
 .nd-group h3 a { color: inherit; text-decoration: none; }
 .nd-group h3 a:hover { text-decoration: underline; }
 .nd-links { display: flex; flex-wrap: wrap; gap: .5rem; margin: .9rem 0 0; }
+
+/* Wi-Fi airspace page: one channel chart per band. Yours / neighbours are categorical slots 1 and 2
+   (validated for colour-blind separation on both surfaces); names are direct labels, the table repeats it all. */
+:root { --as-own: #2a78d6; --as-nb: #eb6834; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --as-own: #3987e5; --as-nb: #d95926; } }
+:root[data-theme="dark"] { --as-own: #3987e5; --as-nb: #d95926; }
+.as-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; margin: .6rem 0 .2rem; font-size: .9rem; }
+.as-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: .35rem; vertical-align: -1px; }
+.as-legend i.own { background: var(--as-own); } .as-legend i.nb { background: var(--as-nb); }
+.as-charts { display: grid; gap: .8rem; margin: .4rem 0 .8rem; }
+.as-fig { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .7rem .3rem; }
+.as-fig figcaption { font-weight: 600; margin-bottom: .2rem; }
+.as-chart { display: block; width: 100%; height: auto; }
+.as-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; }
+.as-base { stroke: var(--muted); stroke-width: 1; }
+.as-ax { fill: var(--muted); font-size: 11px; }
+.as-lbl { fill: var(--text); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--card); stroke-width: 3px; pointer-events: none; }
+.as-net { stroke-width: 2; stroke-linejoin: round; cursor: default; }
+.as-net.own { stroke: var(--as-own); fill: color-mix(in srgb, var(--as-own) 16%, transparent); }
+.as-net.nb { stroke: var(--as-nb); fill: color-mix(in srgb, var(--as-nb) 12%, transparent); }
+.as-net.hot { stroke-width: 3.5; fill-opacity: 1; }
+.as-net.own.hot { fill: color-mix(in srgb, var(--as-own) 32%, transparent); } .as-net.nb.hot { fill: color-mix(in srgb, var(--as-nb) 28%, transparent); }
+.as-tip { position: fixed; z-index: 50; max-width: 18rem; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
+  padding: .45rem .65rem; font-size: .85rem; line-height: 1.35; box-shadow: 0 4px 14px #0003; pointer-events: none; }
+.as-h { font-size: 1rem; margin: 1rem 0 .3rem; }
