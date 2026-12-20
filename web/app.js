@@ -2154,7 +2154,7 @@ function airspaceChart(band, nets) {
   if (band === "2.4") { lo = -1; hi = 15; ticks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]; }
   else {
     lo = Math.min(...spans.map((s) => s[0])) - 2; hi = Math.max(...spans.map((s) => s[1])) + 2;
-    if (hi - lo < 24) { const mid = (hi + lo) / 2; lo = mid - 12; hi = mid + 12; }
+    if (hi - lo < 56) { const mid = (hi + lo) / 2; lo = mid - 28; hi = mid + 28; }   // a lone network doesn't fill the chart
     ticks = [...new Set(nets.map((n) => n.channel))].sort((a, b) => a - b);
   }
   const x = (c) => L + ((c - lo) / (hi - lo)) * (W - L - R);
@@ -2170,9 +2170,17 @@ function airspaceChart(band, nets) {
     const path = `M${x0.toFixed(1)} ${yb} Q${(x0 + d).toFixed(1)} ${yt.toFixed(1)} ${(x0 + 2 * d).toFixed(1)} ${yt.toFixed(1)} L${(x1 - 2 * d).toFixed(1)} ${yt.toFixed(1)} Q${(x1 - d).toFixed(1)} ${yt.toFixed(1)} ${x1.toFixed(1)} ${yb}`;
     return `<path class="as-net ${n.own ? "own" : "nb"}" d="${path}" data-i="${n._i}"/>`;
   }).join("");
-  const labels = order.filter((i) => labelled.has(i)).map((i) => {
-    const n = nets[i], [s0, s1] = spans[i];
-    return `<text class="as-lbl" x="${x((s0 + s1) / 2).toFixed(1)}" y="${(y(n.signal_dbm ?? -100) - 5).toFixed(1)}" text-anchor="middle">${esc(asName(n).slice(0, 22))}</text>`;
+  // direct labels for the strongest 10, strongest placed first; one that would overlap a placed label moves
+  // up a line, and is left to the tooltip and table if there's still no room (e.g. a guest network on the same radio)
+  const placed = [], labels = [...order].reverse().filter((i) => labelled.has(i)).map((i) => {
+    const n = nets[i], [s0, s1] = spans[i], name = asName(n).slice(0, 22), w = name.length * 6.4 + 6, cx = x((s0 + s1) / 2);
+    for (let k = 0, ly = y(n.signal_dbm ?? -100) - 5; k < 3; k++, ly -= 13) {
+      const box = [cx - w / 2, ly - 11, cx + w / 2, ly + 2];
+      if (box[1] < 0 || placed.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
+      placed.push(box);
+      return `<text class="as-lbl" x="${cx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${esc(name)}</text>`;
+    }
+    return "";
   }).join("");
   return `<figure class="as-fig"><figcaption>${band} GHz <span class="help">· ${nets.length} access point${nets.length === 1 ? "" : "s"} · channel across, signal up (dBm)</span></figcaption>
     <svg class="as-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${band} GHz channels: ${nets.length} networks">${grid}
@@ -2203,7 +2211,7 @@ function viewAirspace(x) {
     <td>${esc(s.channels.join("  "))}</td><td>${s.strongest_dbm != null ? `${Math.round(s.strongest_dbm)} dBm` : ""}</td><td>${s.security.map((t) => (/Open|old/.test(t) ? `<span class="weak">${esc(t)}</span>` : esc(t))).join(", ")}</td></tr>`).join("");
   const when = x.netcheck?.generated ? `Scanned ${esc(ago(x.netcheck.generated))}` : "Last scan";
   $("#v-summary").innerHTML = `
-    <div class="rates"><span class="chip">${mine.length} yours</span> <span class="chip">${nb} neighbouring</span> <span class="chip">${(a.ssids || []).length} network names</span>${a.hidden_count ? ` <span class="chip">${a.hidden_count} hidden</span>` : ""}</div>
+    <p><b>${all.length} access point${all.length === 1 ? "" : "s"} heard:</b> ${mine.length} yours, ${nb} neighbouring, ${(a.ssids || []).length} network name${(a.ssids || []).length === 1 ? "" : "s"}${a.hidden_count ? `, ${a.hidden_count} hidden` : ""}.</p>
     <p class="help">${when} by the lanpulse machine's own Wi-Fi adapter (${esc(a.interface || "?")}, hears ${esc((a.adapter_bands || []).join(" / "))} GHz), from where it sits; it scans every 10 minutes.
       ★ = your network${a.own_ssids?.length ? ` (${esc(a.own_ssids.join(", "))})` : ""}. On 2.4 GHz only channels 1, 6 and 11 don't overlap each other.</p>
     ${msgs ? `<ul class="facts">${msgs}</ul>` : ""}

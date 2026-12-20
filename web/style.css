@@ -774,7 +774,7 @@ body:not(.kiosk) .tile { scroll-margin-top: 4rem; }        /* banner links to a 
 .as-legend { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; margin: .6rem 0 .2rem; font-size: .9rem; }
 .as-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: .35rem; vertical-align: -1px; }
 .as-legend i.own { background: var(--as-own); } .as-legend i.nb { background: var(--as-nb); }
-.as-charts { display: grid; gap: .8rem; margin: .4rem 0 .8rem; }
+.as-charts { display: grid; gap: .8rem; margin: .4rem 0 .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); }
 .as-fig { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .7rem .3rem; }
 .as-fig figcaption { font-weight: 600; margin-bottom: .2rem; }
 .as-chart { display: block; width: 100%; height: auto; }
