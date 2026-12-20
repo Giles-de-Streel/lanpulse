@@ -208,7 +208,9 @@ body.k-mini .tile .uptime, body.k-mini .tile .bars, body.k-mini .tile .hint, bod
 body.k-mini .tile .meta { display: none; }
 body.k-mini .tile.down .meta { display: block; font-size: .78rem; }
 body.k-mini .tile .dot { width: 11px; height: 11px; }
-body.k-mini .name { font-size: .85rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* small tiles: a long name wraps onto a second line instead of being cut off; no Details… button (it made one tile taller) */
+body.k-mini .name { font-size: .85rem; font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+body.k-mini .tile .more-btn { display: none; }
 body.k-mini .tile.down, body.k-mini .tile.warn:not(.low) { grid-column: span 2; }
 body.k-mini .group h2 { margin: .6rem 0 .3rem; font-size: .95rem; }
 body.k-mini #banner-list { display: none; }

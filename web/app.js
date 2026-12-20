@@ -218,12 +218,12 @@ function renderQuick(items, x) {
   const el = $("#quick");
   const label = (i) => {
     if (i.id === "net-devices" && x.devices) {
-      const on = x.devices.filter((d) => d.online).length, nw = x.devices.filter((d) => d.new).length;
+      const all = mergedDevices(x), on = all.filter((d) => d.online).length, nw = all.filter((d) => d.new).length;
       return `${on} online${nw ? ` · ${nw} new` : ""}`;
     }
     if (i.id === "net-weak-wifi" && i.missing) return "sign in to the router to see";
     if (i.id === "net-weak-wifi" && x.clients) {
-      const s = x.clients.filter((c) => c.link?.type === "wifi" && c.link.rssi != null).map((c) => c.link.rssi);
+      const s = x.clients.filter((c) => c.online && c.link?.type === "wifi" && c.link.rssi != null).map((c) => c.link.rssi);   // connected now
       const poor = s.filter((r) => r < -80).length, weak = s.filter((r) => r >= -80 && r < -70).length;
       return poor || weak ? [poor && `${poor} poor`, weak && `${weak} weak`].filter(Boolean).join(" · ") : `${s.length} devices, all fine`;
     }
@@ -245,7 +245,7 @@ function renderQuick(items, x) {
   el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("tools")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
     <b>Tools</b><span>ping, traceroute, DNS, ARP</span><i aria-hidden="true">↗</i></a>`);
   if (x.netcheck || x.clients || x.devices || x.speed || x.uplink) {
-    const on = (x.clients || []).filter((c) => c.online).length;
+    const on = (x.devices || x.clients) ? mergedDevices(x).filter((d) => d.online).length : 0;
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("details")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
       <b>Details</b><span>${on ? `${on} connected now · ` : ""}Wi-Fi airspace, internet</span><i aria-hidden="true">↗</i></a>`);
   }
@@ -338,7 +338,24 @@ function analogClock() {
   return el;
 }
 
+// One rule for "online" on every page: the router and the device finder (NetAlertX) each see some devices the
+// other misses (a sleeping phone skips the scan; the router forgets a device slowly), so a device is online
+// when either says so. Applied to the snapshot once, before anything counts or lists devices.
+function unifyOnline(snap) {
+  const x = snap?.extras;
+  if (!x || x._unified) return;
+  x._unified = true;
+  const key = (d) => (d.mac || "").toUpperCase();
+  const on = new Set([...(x.devices || []), ...(x.clients || [])].filter((d) => d.online && d.mac).map(key));
+  for (const d of [...(x.devices || []), ...(x.clients || [])]) if (d.mac && on.has(key(d))) d.online = true;
+}
+// Network equipment (router, mesh points, access points) is shown as equipment, not counted as a device.
+function equipmentIds(x) {
+  return new Set((x.topology?.nodes || []).flatMap((n) => [n.mac, n.ip]).filter(Boolean).map((v) => String(v).toUpperCase()));
+}
+
 function render(snap) {
+  unifyOnline(snap);
   if (VIEW) { LAST_SNAP = snap; renderView(snap); document.documentElement.dataset.booted = "1"; return; }
   LAST_SNAP = snap;
   ITEMS.clear();
@@ -1781,7 +1798,8 @@ function mergedDevices(x) {
     out.set((d.mac || k).toUpperCase(), { ...d, mac: d.mac || c.mac, ip: d.ip || c.ip, name: [d.name, c.name].find((n) => n && n !== (d.vendor || c.vendor)) || null,
       named: !!(d.named || c.named), online: d.online ?? c.online, link: c.link, usage: c.usage || d.usage, hint: d.hint, clues: d.clues });
   }
-  return [...out.values()];
+  const eq = equipmentIds(x);
+  return [...out.values()].filter((d) => !eq.has((d.mac || "").toUpperCase()) && !eq.has((d.ip || "").toUpperCase()));
 }
 
 function dashboardHref() {
@@ -1981,7 +1999,7 @@ function viewDevices(x) {
   const test = {
     all: () => true, online: (d) => d.online, offline: (d) => !d.online, new: (d) => d.new,
     wired: (d) => d.link?.type === "wired", wifi: (d) => d.link?.type === "wifi",
-    weak: (d) => d.link?.rssi != null && d.link.rssi < weakAt, unnamed: (d) => !d.name,
+    weak: (d) => d.online && d.link?.rssi != null && d.link.rssi < weakAt, unnamed: (d) => !d.name,
   };
   $("#v-filters").querySelectorAll(".chip").forEach((c) => { $("span", c).textContent = all.filter(test[c.dataset.f]).length; });
   const rows = all.filter(test[viewState.filter] || test.all).filter(matches);
@@ -2026,7 +2044,7 @@ function viewWifi(x) {
     $("#v-table").innerHTML = "";
     return;
   }
-  const withSig = wifi.filter((c) => c.link.rssi != null);
+  const withSig = wifi.filter((c) => c.online && c.link.rssi != null);   // ratings: connected now (old readings of absent devices don't count)
   const level = (c) => rate(c.link.rssi)?.[1] || "unknown";
   $("#v-filters").querySelectorAll(".chip").forEach((c) => {
     $("span", c).textContent = c.dataset.f === "all" ? wifi.length : c.dataset.f === "online" ? wifi.filter((w) => w.online).length
@@ -2049,8 +2067,8 @@ function viewWifi(x) {
     ? `<p class="live-check"><b>Live placement check:</b> asking the router every minute until ${new Date(live.until * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}. Give each spot about 5 minutes. <button type="button" class="ghost" id="wifi-live" data-stop="1">Stop</button></p>`
     : `<p class="live-check"><button type="button" class="ghost" id="wifi-live">Live placement check</button> <span class="help">Placing a camera or access point? This asks the router every minute for 15 minutes instead of every 5, so you can try a spot and see the result.</span></p>`;
   $("#v-summary").innerHTML = `
-    <div class="rates">${counts}${wifi.length > withSig.length ? ` <span class="help">${wifi.length - withSig.length} not reported</span>` : ""}</div>
-    <p class="help"><span class="sdot up"></span> ${wifi.filter((c) => c.online).length} of ${wifi.length} connected to the Wi-Fi now (as the router reports); they're listed first. Greyed-out rows are offline and show the last signal the router heard.</p>
+    <div class="rates"><span class="help">Connected now:</span> ${counts}${(() => { const n = wifi.filter((c) => c.online && c.link.rssi == null).length; return n ? ` <span class="help">${n} not reported</span>` : ""; })()}</div>
+    <p class="help"><span class="sdot up"></span> ${wifi.filter((c) => c.online).length} of ${wifi.length} connected to the Wi-Fi now; they're listed first and are the only ones counted in the ratings. Greyed-out rows are offline and show the last signal the router heard.</p>
     <p class="help">Signal as the router hears each device. Excellent −50 dBm or better · Good to −67 · Fair to −70 (video calls OK) · Weak to −80 · Poor below −80.
       For weak devices: move the router more centrally and higher, add a mesh point or access point near them, or use a cable for things that never move.</p>
     <p class="help"><b>Placement</b> judges the last 24 hours, not one reading: how weak the signal regularly gets (dips to), how much it swings, and whether the device dropped off.
@@ -2068,7 +2086,7 @@ function viewWifi(x) {
       else lb.disabled = false;
     } catch { lb.disabled = false; lb.insertAdjacentHTML("afterend", ` <span class="help">Only works on the lanpulse machine's own dashboard.</span>`); }
   };
-  const rows = wifi.filter((c) => viewState.filter === "all" || (viewState.filter === "online" ? c.online : level(c) === viewState.filter)).filter(matches);
+  const rows = wifi.filter((c) => viewState.filter === "all" || (viewState.filter === "online" ? c.online : c.online && c.link.rssi != null && level(c) === viewState.filter)).filter(matches);
   const offline = (c) => (c.online ? 0 : 1);
   if (!viewState.sort) rows.sort((a, b) => (offline(a) - offline(b)) || ((a.link.rssi ?? 0) - (b.link.rssi ?? 0)));
   const bar = (r) => {
