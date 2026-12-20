@@ -835,9 +835,15 @@ function renderDetails(x) {
 
   // Clients with connection type (router) or devices (NetAlertX)
   if ((x.clients || []).length) {
-    const rows = [...x.clients].sort((a, b) => (a.link?.rssi ?? 0) - (b.link?.rssi ?? 0)).map((c) =>
-      [esc(c.name || ""), esc(c.ip || ""), esc(c.mac || ""), linkText(c.link)]);
-    panels.push(["clients", `Connected devices (${x.clients.length}, weakest signal first)`, table(["Name", "IP", "MAC", "Connection"], rows)]);
+    // the router also lists devices it remembers but that aren't connected now: count and list those last
+    const on = x.clients.filter((c) => c.online).length;
+    const rows = [...x.clients].sort((a, b) => ((a.online ? 0 : 1) - (b.online ? 0 : 1)) || ((a.link?.rssi ?? 0) - (b.link?.rssi ?? 0))).map((c) =>
+      [`<span class="sdot ${c.online ? "up" : ""}" title="${c.online ? "connected now" : "not connected now"}"></span>`,
+       c.online ? esc(c.name || "") : `<span class="help">${esc(c.name || "")}</span>`, esc(c.ip || ""), esc(c.mac || ""),
+       c.online ? linkText(c.link) : `<span class="help">not connected now (last: ${linkText(c.link)})</span>`]);
+    panels.push(["clients", `Connected devices (${on} now, ${x.clients.length - on} more the router remembers)`,
+      `<p class="help">Connected devices first, weakest signal first. Grey rows are devices the router remembers but that aren't connected now.</p>
+       ${table(["", "Name", "IP", "MAC", "Connection"], rows)}`]);
   } else if ((x.devices || []).length) {
     const rows = x.devices.map((d) => [d.online ? "●" : "", esc(d.name || ""), esc(d.vendor || ""), esc(d.ip || ""), esc(d.mac),
       d.new ? `<span class="chip warn">new</span>` : "", d.random_mac ? "private MAC" : "", esc(ago(d.last_seen ? d.last_seen : ""))]);
