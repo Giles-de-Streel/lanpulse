@@ -2164,16 +2164,24 @@ function airspaceChart(band, nets) {
   const xt = ticks.map((c) => `<text class="as-ax" x="${x(c)}" y="${H - 8}" text-anchor="middle">${c}</text>`).join("");
   // weakest first, so strong networks are drawn on top
   const order = nets.map((n, i) => i).sort((a, b) => (nets[a].signal_dbm ?? -100) - (nets[b].signal_dbm ?? -100));
-  const labelled = new Set(order.slice(-10));
   const marks = order.map((i) => {
     const n = nets[i], [s0, s1] = spans[i], x0 = x(s0), x1 = x(s1), yt = y(n.signal_dbm ?? -100), d = (x1 - x0) * 0.14;
     const path = `M${x0.toFixed(1)} ${yb} Q${(x0 + d).toFixed(1)} ${yt.toFixed(1)} ${(x0 + 2 * d).toFixed(1)} ${yt.toFixed(1)} L${(x1 - 2 * d).toFixed(1)} ${yt.toFixed(1)} Q${(x1 - d).toFixed(1)} ${yt.toFixed(1)} ${x1.toFixed(1)} ${yb}`;
     return `<path class="as-net ${n.own ? "own" : "nb"}" d="${path}" data-i="${n._i}"/>`;
   }).join("");
-  // direct labels for the strongest 10, strongest placed first; one that would overlap a placed label moves
-  // up a line, and is left to the tooltip and table if there's still no room (e.g. a guest network on the same radio)
-  const placed = [], labels = [...order].reverse().filter((i) => labelled.has(i)).map((i) => {
-    const n = nets[i], [s0, s1] = spans[i], name = asName(n).slice(0, 22), w = name.length * 8.2 + 8, cx = x((s0 + s1) / 2);
+  // direct labels for the strongest humps. Networks on the same radio (same channels, within 4 dB: a guest or
+  // hidden network beside the main one) share one label, "Name +1", named over hidden. A label that would
+  // overlap one already placed moves up a line, else it's left to the tooltip and the table.
+  const groups = [];
+  for (const i of [...order].reverse()) {
+    const n = nets[i], g = groups.find((g) => spans[g.i][0] === spans[i][0] && spans[g.i][1] === spans[i][1] && Math.abs((nets[g.i].signal_dbm ?? -100) - (n.signal_dbm ?? -100)) <= 4);
+    if (!g) groups.push({ i, names: [asName(n)], named: n.ssid ? i : null });
+    else { g.names.push(asName(n)); if (g.named == null && n.ssid) g.named = i; }
+  }
+  const placed = [], labels = groups.slice(0, 10).map((g) => {
+    const i = g.i, n = nets[i], [s0, s1] = spans[i];
+    const main = g.named != null ? asName(nets[g.named]) : g.names[0];
+    const name = main.slice(0, 22) + (g.names.length > 1 ? ` +${g.names.length - 1}` : ""), w = name.length * 8.2 + 8, cx = x((s0 + s1) / 2);
     for (let k = 0, ly = y(n.signal_dbm ?? -100) - 6; k < 3; k++, ly -= 16) {
       const box = [cx - w / 2, ly - 14, cx + w / 2, ly + 3];
       if (box[1] < 0 || placed.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
