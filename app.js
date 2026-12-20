@@ -835,15 +835,19 @@ function renderDetails(x) {
 
   // Clients with connection type (router) or devices (NetAlertX)
   if ((x.clients || []).length) {
-    // the router also lists devices it remembers but that aren't connected now: count and list those last
-    const on = x.clients.filter((c) => c.online).length;
-    const rows = [...x.clients].sort((a, b) => ((a.online ? 0 : 1) - (b.online ? 0 : 1)) || ((a.link?.rssi ?? 0) - (b.link?.rssi ?? 0))).map((c) =>
-      [`<span class="sdot ${c.online ? "up" : ""}" title="${c.online ? "connected now" : "not connected now"}"></span>`,
-       c.online ? esc(c.name || "") : `<span class="help">${esc(c.name || "")}</span>`, esc(c.ip || ""), esc(c.mac || ""),
-       c.online ? linkText(c.link) : `<span class="help">not connected now (last: ${linkText(c.link)})</span>`]);
-    panels.push(["clients", `Connected devices (${on} now, ${x.clients.length - on} more the router remembers)`,
-      `<p class="help">Connected devices first, weakest signal first. Grey rows are devices the router remembers but that aren't connected now.</p>
-       ${table(["", "Name", "IP", "MAC", "Connection"], rows)}`]);
+    // the router also lists devices it remembers but that aren't connected now: keep them in their own list
+    const bySig = (a, b) => (a.link?.rssi ?? 0) - (b.link?.rssi ?? 0);
+    const now = x.clients.filter((c) => c.online).sort(bySig), gone = x.clients.filter((c) => !c.online).sort(bySig);
+    const nowRows = now.map((c) => [`<span class="sdot up" title="connected now"></span>`, esc(c.name || ""), esc(c.ip || ""), esc(c.mac || ""), linkText(c.link)]);
+    const goneRows = gone.map((c) => [`<span class="sdot" title="not connected now"></span>`, `<span class="help">${esc(c.name || "")}</span>`,
+      `<span class="help">${esc(c.ip || "")}</span>`, `<span class="help">${esc(c.mac || "")}</span>`, `<span class="help">last seen on ${linkText(c.link)}</span>`]);
+    panels.push(["clients", `Connected devices (${now.length} online now)`,
+      `<h4><span class="sdot up"></span> Online now: ${now.length}</h4>
+       <p class="help">Connected to the router at this moment, weakest signal first.</p>
+       ${table(["", "Name", "IP", "MAC", "Connection"], nowRows)}
+       ${gone.length ? `<h4><span class="sdot"></span> Not connected now: ${gone.length}</h4>
+       <p class="help">The router remembers these from earlier, but they aren't on the network right now (switched off, asleep, away or unplugged).</p>
+       ${table(["", "Name", "IP", "MAC", "Last connection"], goneRows)}` : ""}`]);
   } else if ((x.devices || []).length) {
     const rows = x.devices.map((d) => [d.online ? "●" : "", esc(d.name || ""), esc(d.vendor || ""), esc(d.ip || ""), esc(d.mac),
       d.new ? `<span class="chip warn">new</span>` : "", d.random_mac ? "private MAC" : "", esc(ago(d.last_seen ? d.last_seen : ""))]);
