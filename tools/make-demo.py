@@ -131,12 +131,15 @@ DEMO_USE = {"Smart TV: Lounge": (18.4, 0.6), "Livestream encoder": (0.4, 6.2), "
             "Office PC": (0.6, 0.15), "Chromebook-Classroom-1": (0.3, 0.05), "Smart speaker": (0.12, 0.02),
             "Laptop-Office-2": (0.2, 0.05), "Tablet-Welcome-Desk": (0.08, 0.01), "Phone system": (0.09, 0.09),
             "Thermostat: Hall": (0.0004, 0.0003), "Sensor-Garden": (0.0002, 0.0001)}
+# devices the router remembers but that aren't connected now (left for the day, switched off): they show
+# in the "Not connected now" lists and as greyed-out rows, with the last signal the router heard
+AWAY = {"Laptop-Guest-7": 3, "Phone-Guest-3": 26, "Chromebook-Classroom-2": 18}     # name -> hours since last seen
 clients = []
 for n, (name, typ, band, node, rssi, rate) in enumerate(client_specs, start=20):
     ip = f"192.168.1.{n + 20}"
     link = {"type": typ, "band": band, "node": node, "rssi": rssi, "rate_mbps": rate} if typ == "wifi" else \
            {"type": "wired", "node": node, "rate_mbps": rate}
-    c = {"mac": mac(100 + n), "ip": ip, "name": name, "online": True, "link": link}
+    c = {"mac": mac(100 + n), "ip": ip, "name": name, "online": name not in AWAY, "link": link}
     if " " in name or ":" in name:              # typed by a person ("Office PC"); hostnames like "Galaxy-Tab" stay unconfirmed
         c["named"] = True
     if name in DEMO_USE:                        # live traffic, as a UniFi controller reports it (bits/s)
@@ -211,7 +214,7 @@ for k in range(42):
 devices = []
 for c in clients:
     devices.append({"mac": c["mac"], "name": c["name"], "ip": c["ip"], "vendor": None, "first_seen": ago(hours=5) if c["name"] == "Galaxy-Tab" else ago(days=40),
-                    "last_seen": ago(minutes=1), "online": True, "new": c["name"] == "Galaxy-Tab", "random_mac": c["name"].startswith("Phone"), "ssid": None,
+                    "last_seen": ago(hours=AWAY[c["name"]]) if c["name"] in AWAY else ago(minutes=1), "online": c["online"], "new": c["name"] == "Galaxy-Tab", "random_mac": c["name"].startswith("Phone"), "ssid": None,
                     **({"named": True} if c.get("named") else {}),
                     **({"hint": "Samsung Galaxy tablet", "clues": ['calls itself "Galaxy-Tab" when it joins', 'DHCP vendor tag "android-dhcp-14"']}
                        if c["name"] == "Galaxy-Tab" else {})})
