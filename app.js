@@ -244,6 +244,11 @@ function renderQuick(items, x) {
   // hands-on tests run from the lanpulse machine (anyone on the local network)
   el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("tools")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
     <b>Tools</b><span>ping, traceroute, DNS, ARP</span><i aria-hidden="true">↗</i></a>`);
+  if (x.netcheck || x.clients || x.devices || x.speed || x.uplink) {
+    const on = (x.clients || []).filter((c) => c.online).length;
+    el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("details")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
+      <b>Details</b><span>${on ? `${on} connected now · ` : ""}Wi-Fi airspace, internet</span><i aria-hidden="true">↗</i></a>`);
+  }
   if (x.devices || x.clients || x.topology) el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("diagram")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
     <b>Network diagram</b><span>how it all connects</span><i aria-hidden="true">↗</i></a>`);
 
@@ -794,9 +799,11 @@ function fitKiosk() {
 
 if (KIOSK) addEventListener("resize", () => requestAnimationFrame(fitKiosk));
 
-function renderDetails(x) {
-  const box = $("#details");
-  if (KIOSK) { box.hidden = true; return; }
+// Details panels: inline at the bottom of the dashboard, and as their own page (?view=details), which is
+// how the wall screen reaches them (it has no room for them).
+function renderDetails(x, target) {
+  const box = target || $("#details");
+  if (KIOSK && !target) { box.hidden = true; return; }
   const panels = [];
 
   // Internet uplink (cellular / fixed-wireless gateways that publish link quality)
@@ -902,8 +909,9 @@ function renderDetails(x) {
   }
 
   const nc = x.netcheck;
-  box.hidden = !panels.length;
-  box.innerHTML = panels.length ? `<h2>Details</h2>${nc?.note ? `<p class="warning">${esc(nc.note)}</p>` : ""}` +
+  box.hidden = !panels.length && !target;
+  if (!panels.length && target) { box.innerHTML = `<p class="help">No details yet: they appear once the network checks and router have reported.</p>`; return; }
+  box.innerHTML = panels.length ? `${target ? "" : "<h2>Details</h2>"}${nc?.note ? `<p class="warning">${esc(nc.note)}</p>` : ""}` +
     panels.map(([id, title, html]) => `<details data-id="${id}" ${openPanels.has(id) ? "open" : ""}><summary>${title}</summary><div class="panel">${html}</div></details>`).join("") +
     (nc ? `<p class="help">Network checks run every 10 minutes from ${esc(nc.interface || "?")} (${esc(nc.interface_kind || "")}), last ${esc(ago(nc.generated))}.</p>` : "") : "";
   box.querySelectorAll("details").forEach((d) => d.addEventListener("toggle", () => {
@@ -1788,7 +1796,7 @@ function renderView(snap) {
   for (const id of ["#banner", "#groups", "#side", "#details", "#setup", "#warning", "#admin-panel"]) { const e = $(id); if (e) e.hidden = true; }
   const v = $("#view");
   v.hidden = false;
-  const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "history" ? "History"
+  const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "details" ? "Details" : VIEW === "history" ? "History"
     : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : VIEW === "diagram" ? "Network diagram" : "Devices on the network";
   document.title = `${title} · ${site.name || "lanpulse"}`;
   $("#site-name").textContent = title;
@@ -1798,6 +1806,7 @@ function renderView(snap) {
   if (VIEW === "tools") { viewTools(x); toolsKioskReturn(); return; }
   if (VIEW === "alerts") { viewAlerts(x); return; }
   if (VIEW === "diagram") { viewDiagram(snap); return; }
+  if (VIEW === "details") { viewDetails(x); return; }
   if (!v.dataset.built) {
     v.dataset.built = VIEW;
     const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>`
@@ -2398,6 +2407,19 @@ function toolsAuth() {
   // "" = can run; otherwise why not: demo (no lanpulse machine behind this page) or loading. No sign-in needed.
   if (!SESSION) return settings.source !== "local" || TOOLS.noBox ? "demo" : "loading";
   return "";
+}
+
+function viewDetails(x) {
+  const v = $("#view");
+  if (!v.dataset.built) {
+    v.dataset.built = "details";
+    const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>` : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
+    v.innerHTML = `<div class="view-bar">${back}<a class="button ghost" href="${pageHref("devices")}">Devices</a><a class="button ghost" href="${pageHref("wifi")}">Wi-Fi signal</a></div>
+      <section id="v-details" class="details-view"></section>
+      ${FROM_KIOSK_VIEW ? `<p class="help">Returns to the wall screen by itself after 5 minutes without use.</p>` : ""}`;
+    toolsKioskReturn();
+  }
+  renderDetails(x, $("#v-details"));
 }
 
 function toolsKioskReturn() {
