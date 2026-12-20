@@ -326,6 +326,13 @@ body.kiosk .qbtn { font-size: .95rem; padding: .45rem 1rem; }
 :root[data-theme="dark"] .qbtn b { color: #7fd6cb; }
 :root[data-theme="dark"] .qbtn span { color: #a9c9c4; }
 :root[data-theme="dark"] .qbtn:hover { background: #173b37; }
+/* quick links in the banner's blue (every theme), names only, so all of them fit on one row */
+.qbtn, :root[data-theme="dark"] .qbtn { background: #12397a; border-color: #3c62a0; box-shadow: 0 1px 2px #0a214840; }
+.qbtn b, .qbtn:hover b, :root[data-theme="dark"] .qbtn b { color: #fff; }
+.qbtn i { color: #c9d7ee; }
+.qbtn:hover, :root[data-theme="dark"] .qbtn:hover { background: #1a4a96; border-color: #6d8fca; }
+.qbtn:focus-visible { outline: 3px solid #6d8fca; outline-offset: 2px; }
+.qbtn.needs, :root[data-theme="dark"] .qbtn.needs { background: #12397a; border-color: var(--pending); border-width: 2px; }
 
 /* clock to the right of the quick links */
 .quick { align-items: center; }
