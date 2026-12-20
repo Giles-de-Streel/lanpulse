@@ -2148,7 +2148,7 @@ function asSpan(n) {
 }
 
 function airspaceChart(band, nets) {
-  const W = 760, H = 210, L = 44, R = 12, T = 14, B = 26;
+  const W = 760, H = 230, L = 50, R = 12, T = 18, B = 30;
   const spans = nets.map(asSpan);
   let lo, hi, ticks;
   if (band === "2.4") { lo = -1; hi = 15; ticks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]; }
@@ -2173,9 +2173,9 @@ function airspaceChart(band, nets) {
   // direct labels for the strongest 10, strongest placed first; one that would overlap a placed label moves
   // up a line, and is left to the tooltip and table if there's still no room (e.g. a guest network on the same radio)
   const placed = [], labels = [...order].reverse().filter((i) => labelled.has(i)).map((i) => {
-    const n = nets[i], [s0, s1] = spans[i], name = asName(n).slice(0, 22), w = name.length * 6.4 + 6, cx = x((s0 + s1) / 2);
-    for (let k = 0, ly = y(n.signal_dbm ?? -100) - 5; k < 3; k++, ly -= 13) {
-      const box = [cx - w / 2, ly - 11, cx + w / 2, ly + 2];
+    const n = nets[i], [s0, s1] = spans[i], name = asName(n).slice(0, 22), w = name.length * 8.2 + 8, cx = x((s0 + s1) / 2);
+    for (let k = 0, ly = y(n.signal_dbm ?? -100) - 6; k < 3; k++, ly -= 16) {
+      const box = [cx - w / 2, ly - 14, cx + w / 2, ly + 3];
       if (box[1] < 0 || placed.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
       placed.push(box);
       return `<text class="as-lbl" x="${cx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${esc(name)}</text>`;
