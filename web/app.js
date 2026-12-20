@@ -257,6 +257,13 @@ function renderQuick(items, x) {
   if (x.devices || x.clients || x.topology) el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("diagram")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
     <b>Network diagram</b><span>how it all connects</span><i aria-hidden="true">↗</i></a>`);
 
+  // buttons show just their name (all of them fit on one row, also on the wall screen); the short status
+  // that used to sit beside the name becomes the hover tooltip
+  el.querySelectorAll(".qbtn > span").forEach((sp) => {
+    const a = sp.parentElement, t = sp.textContent.trim();
+    if (t) a.title = a.title ? `${t} · ${a.title}` : t;
+    sp.remove();
+  });
   el.hidden = !el.children.length;
 }
 
