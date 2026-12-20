@@ -236,6 +236,11 @@ function renderQuick(items, x) {
       <b>${esc(names[i.id] || i.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}<i aria-hidden="true">↗</i></a>`;
   }).join("");
   el.querySelectorAll(".qbtn.needs").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); startRouterSignin(); }));
+  if (x.airspace) {
+    const a = x.airspace, nets = a.networks || [], nb = nets.filter((n) => !n.own).length, probs = (a.problems || []).length;
+    el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("airspace")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
+      <b>Wi-Fi airspace</b><span>${probs ? `${probs} to look at · ` : ""}${nb} neighbouring network${nb === 1 ? "" : "s"}</span><i aria-hidden="true">↗</i></a>`);
+  }
   if (x.history) {
     const n = historyCount(x, 1);
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("history")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
@@ -896,7 +901,8 @@ function renderDetails(x, target) {
     const can6 = (a.adapter_bands || []).includes("6");
     const msgs = [...(a.problems || []).map((p) => `<li class="weak">${esc(p)}</li>`), ...(a.notes || []).map((p) => `<li>${esc(p)}</li>`)].join("");
     panels.push(["airspace", `Wi-Fi airspace (${(a.ssids || []).length} network names, ${(a.networks || []).length} access points heard)`,
-      `<p class="help">Heard by the lanpulse machine's Wi-Fi adapter (${esc(a.interface)}, ${esc((a.adapter_bands || []).join(" / "))} GHz${can6 ? "" : "; it can't hear 6 GHz"}).
+      `<p><a class="button ghost" href="${viewHref("airspace")}">Open the Wi-Fi airspace page: channel chart, search, CSV</a></p>
+       <p class="help">Heard by the lanpulse machine's Wi-Fi adapter (${esc(a.interface)}, ${esc((a.adapter_bands || []).join(" / "))} GHz${can6 ? "" : "; it can't hear 6 GHz"}).
          ★ = your network${a.own_ssids?.length ? ` (${esc(a.own_ssids.join(", "))})` : ""}.${a.hidden_count ? ` ${a.hidden_count} hidden network(s) not listed by name.` : ""}</p>
        ${msgs ? `<ul class="facts">${msgs}</ul>` : ""}
        <h4>Network names</h4>${table(["", "Name", "Access points", "Bands", "Channels", "Strongest", "Security"], ssidRows)}
@@ -1814,7 +1820,7 @@ function renderView(snap) {
   for (const id of ["#banner", "#groups", "#side", "#details", "#setup", "#warning", "#admin-panel"]) { const e = $(id); if (e) e.hidden = true; }
   const v = $("#view");
   v.hidden = false;
-  const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "details" ? "Details" : VIEW === "history" ? "History"
+  const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "airspace" ? "Wi-Fi airspace" : VIEW === "details" ? "Details" : VIEW === "history" ? "History"
     : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : VIEW === "diagram" ? "Network diagram" : "Devices on the network";
   document.title = `${title} · ${site.name || "lanpulse"}`;
   $("#site-name").textContent = title;
@@ -1830,6 +1836,7 @@ function renderView(snap) {
     const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>`
                                  : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
     const filters = VIEW === "history" ? [["1", "24 hours"], ["7", "7 days"], ["30", "30 days"]]
+      : VIEW === "airspace" ? AS_FILTERS
       : VIEW === "wifi"
       ? [["all", "All"], ["online", "Online"], ["poor", "Poor"], ["weak", "Weak"], ["fair", "Fair"], ["good", "Good"], ["excellent", "Excellent"]]
       : [["all", "All"], ["online", "Online"], ["new", "New"], ["offline", "Offline"], ["wired", "Wired"], ["wifi", "Wi-Fi"], ["weak", "Weak signal"], ["unnamed", "Unnamed"]];
@@ -1837,7 +1844,7 @@ function renderView(snap) {
       + (VIEW === "history" ? "" : `<a class="button ghost" href="${pageHref("diagram")}">Network diagram</a>`);
     v.innerHTML = `
       <div class="view-bar">${back}${tools}
-        <input id="v-q" type="search" placeholder="${VIEW === "history" ? "Search by device or check name…" : "Search name, IP, MAC, maker, access point…"}" autocomplete="off" value="${esc(viewState.q)}">
+        <input id="v-q" type="search" placeholder="${VIEW === "history" ? "Search by device or check name…" : VIEW === "airspace" ? "Search network name, access point, channel, security…" : "Search name, IP, MAC, maker, access point…"}" autocomplete="off" value="${esc(viewState.q)}">
         ${FROM_KIOSK_VIEW ? "" : `<button type="button" id="v-csv" class="ghost" title="Download what's shown below as a spreadsheet file">⬇ CSV</button>`}
         <div class="chips" id="v-filters">${filters.map(([k, l]) => `<button class="chip${k === viewState.filter ? " on" : ""}" data-f="${k}">${l} <span></span></button>`).join("")}</div>
       </div>
@@ -1859,7 +1866,7 @@ function renderView(snap) {
       arm();
     }
   }
-  (VIEW === "wifi" ? viewWifi : VIEW === "history" ? viewHistory : viewDevices)(x);
+  (VIEW === "wifi" ? viewWifi : VIEW === "airspace" ? viewAirspace : VIEW === "history" ? viewHistory : viewDevices)(x);
 }
 
 // CSV of what the current detail page shows (after search, filter and sort). Each view sets CSV.
@@ -2119,6 +2126,129 @@ function viewWifi(x) {
       a.typical ?? "", a.low ?? "", a.swing ?? "", a.gaps ?? "", PLACE[a.verdict] || "", a.reason || ""]; }) };
 }
 
+// ---------------------------------------------------------------- Wi-Fi airspace page (?view=airspace)
+// Every access point the lanpulse machine's Wi-Fi adapter heard in netcheck's last scan (extras.airspace,
+// every 10 minutes): a channel chart per band, then a searchable, sortable table. Built for busy places
+// (offices, flats) where dozens of networks share the air; a quiet home shows just its own.
+const AS_FILTERS = [["all", "All"], ["yours", "Yours"], ["neighbours", "Neighbours"], ["2.4", "2.4 GHz"], ["5", "5 GHz"], ["6", "6 GHz"], ["open", "Open / old security"]];
+const asOpen = (n) => /Open|old/.test(n.security || "");
+const AS_TEST = { all: () => true, yours: (n) => n.own, neighbours: (n) => !n.own, "2.4": (n) => n.band === "2.4", 5: (n) => n.band === "5", 6: (n) => n.band === "6", open: asOpen };
+const asName = (n) => n.ssid || (n.own_hidden ? "(hidden, yours)" : "(hidden)");
+const asMatch = (n) => !viewState.q || [n.ssid, n.bssid, n.security, `ch ${n.channel}`, `${n.band} ghz`, n.own ? "yours" : "neighbour"]
+  .some((f) => f && String(f).toLowerCase().includes(viewState.q));
+
+// Where a network's signal sits on its band: the block of 20 MHz channels it occupies (an 80 MHz network on
+// channel 36 fills 36-48), in channel numbers (5 MHz apart, so 20 MHz = 4 numbers).
+function asSpan(n) {
+  const w = n.width_mhz || 20, size = w / 5;
+  if (n.band === "2.4") return [n.channel - 2, n.channel + 2 + (w >= 40 ? 4 : 0)];
+  const base = n.band === "6" ? 1 : n.channel >= 149 ? 149 : n.channel >= 100 ? 100 : 36;
+  const start = base + Math.floor((n.channel - base) / size) * size - 2;
+  return [start, start + size];
+}
+
+function airspaceChart(band, nets) {
+  const W = 760, H = 210, L = 44, R = 12, T = 14, B = 26;
+  const spans = nets.map(asSpan);
+  let lo, hi, ticks;
+  if (band === "2.4") { lo = -1; hi = 15; ticks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]; }
+  else {
+    lo = Math.min(...spans.map((s) => s[0])) - 2; hi = Math.max(...spans.map((s) => s[1])) + 2;
+    if (hi - lo < 24) { const mid = (hi + lo) / 2; lo = mid - 12; hi = mid + 12; }
+    ticks = [...new Set(nets.map((n) => n.channel))].sort((a, b) => a - b);
+  }
+  const x = (c) => L + ((c - lo) / (hi - lo)) * (W - L - R);
+  const y = (dbm) => T + ((-20 - Math.max(-100, Math.min(-20, dbm))) / 80) * (H - T - B);
+  const yb = y(-100);
+  const grid = [-30, -50, -70, -90].map((d) => `<line class="as-grid" x1="${L}" x2="${W - R}" y1="${y(d)}" y2="${y(d)}"/><text class="as-ax" x="${L - 6}" y="${y(d) + 4}" text-anchor="end">${d}</text>`).join("");
+  const xt = ticks.map((c) => `<text class="as-ax" x="${x(c)}" y="${H - 8}" text-anchor="middle">${c}</text>`).join("");
+  // weakest first, so strong networks are drawn on top
+  const order = nets.map((n, i) => i).sort((a, b) => (nets[a].signal_dbm ?? -100) - (nets[b].signal_dbm ?? -100));
+  const labelled = new Set(order.slice(-10));
+  const marks = order.map((i) => {
+    const n = nets[i], [s0, s1] = spans[i], x0 = x(s0), x1 = x(s1), yt = y(n.signal_dbm ?? -100), d = (x1 - x0) * 0.14;
+    const path = `M${x0.toFixed(1)} ${yb} Q${(x0 + d).toFixed(1)} ${yt.toFixed(1)} ${(x0 + 2 * d).toFixed(1)} ${yt.toFixed(1)} L${(x1 - 2 * d).toFixed(1)} ${yt.toFixed(1)} Q${(x1 - d).toFixed(1)} ${yt.toFixed(1)} ${x1.toFixed(1)} ${yb}`;
+    return `<path class="as-net ${n.own ? "own" : "nb"}" d="${path}" data-i="${n._i}"/>`;
+  }).join("");
+  const labels = order.filter((i) => labelled.has(i)).map((i) => {
+    const n = nets[i], [s0, s1] = spans[i];
+    return `<text class="as-lbl" x="${x((s0 + s1) / 2).toFixed(1)}" y="${(y(n.signal_dbm ?? -100) - 5).toFixed(1)}" text-anchor="middle">${esc(asName(n).slice(0, 22))}</text>`;
+  }).join("");
+  return `<figure class="as-fig"><figcaption>${band} GHz <span class="help">· ${nets.length} access point${nets.length === 1 ? "" : "s"} · channel across, signal up (dBm)</span></figcaption>
+    <svg class="as-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${band} GHz channels: ${nets.length} networks">${grid}
+      <line class="as-base" x1="${L}" x2="${W - R}" y1="${yb}" y2="${yb}"/>${xt}${marks}${labels}</svg></figure>`;
+}
+
+function viewAirspace(x) {
+  const a = x.airspace;
+  if (!a || !(a.networks || []).length) {
+    $("#v-summary").innerHTML = `<p class="warning">No Wi-Fi scan yet. The lanpulse machine needs a Wi-Fi adapter; it listens to the air every 10 minutes.</p>`;
+    $("#v-table").innerHTML = "";
+    return;
+  }
+  const all = a.networks.map((n, i) => ({ ...n, _i: i }));
+  $("#v-filters").querySelectorAll(".chip").forEach((c) => {
+    const t = AS_TEST[c.dataset.f] || AS_TEST.all, k = all.filter(t).length;
+    $("span", c).textContent = k;
+    c.hidden = !k && !["all", "yours", "neighbours"].includes(c.dataset.f);   // no 6 GHz / open networks: no chip
+  });
+  const rows = all.filter(AS_TEST[viewState.filter] || AS_TEST.all).filter(asMatch);
+  const mine = all.filter((n) => n.own), nb = all.length - mine.length;
+  const msgs = [...(a.problems || []).map((p) => `<li class="weak">${esc(p)}</li>`), ...(a.notes || []).map((p) => `<li>${esc(p)}</li>`)].join("");
+  const bands = ["2.4", "5", "6"].filter((b) => rows.some((n) => n.band === b));
+  const lvl = { clear: "clear", light: "light", moderate: `<span class="chip warn">moderate</span>`, heavy: `<span class="weak">heavy</span>` };
+  const chanRows = (a.channels || []).filter((c) => bands.includes(c.band)).map((c) => `<tr><td>${c.band} GHz</td><td>${c.channel}</td><td>${c.yours ? "★" : ""}</td><td>${c.networks}</td>
+    <td>${c.band === "2.4" ? c.overlapping : "–"}</td><td>${c.strongest_dbm != null ? `${Math.round(c.strongest_dbm)} dBm` : ""}</td><td>${c.utilisation_pct != null ? `${c.utilisation_pct}%` : ""}</td><td>${lvl[c.congestion] || esc(c.congestion || "")}</td></tr>`).join("");
+  const ssidRows = (a.ssids || []).map((s) => `<tr><td>${s.own ? "★" : ""}</td><td>${esc(s.ssid)}</td><td>${s.access_points}</td><td>${esc(s.bands.map((b) => `${b} GHz`).join(", "))}</td>
+    <td>${esc(s.channels.join("  "))}</td><td>${s.strongest_dbm != null ? `${Math.round(s.strongest_dbm)} dBm` : ""}</td><td>${s.security.map((t) => (/Open|old/.test(t) ? `<span class="weak">${esc(t)}</span>` : esc(t))).join(", ")}</td></tr>`).join("");
+  const when = x.netcheck?.generated ? `Scanned ${esc(ago(x.netcheck.generated))}` : "Last scan";
+  $("#v-summary").innerHTML = `
+    <div class="rates"><span class="chip">${mine.length} yours</span> <span class="chip">${nb} neighbouring</span> <span class="chip">${(a.ssids || []).length} network names</span>${a.hidden_count ? ` <span class="chip">${a.hidden_count} hidden</span>` : ""}</div>
+    <p class="help">${when} by the lanpulse machine's own Wi-Fi adapter (${esc(a.interface || "?")}, hears ${esc((a.adapter_bands || []).join(" / "))} GHz), from where it sits; it scans every 10 minutes.
+      ★ = your network${a.own_ssids?.length ? ` (${esc(a.own_ssids.join(", "))})` : ""}. On 2.4 GHz only channels 1, 6 and 11 don't overlap each other.</p>
+    ${msgs ? `<ul class="facts">${msgs}</ul>` : ""}
+    ${rows.length ? `<div class="as-legend"><span><i class="own"></i>Yours</span><span><i class="nb"></i>Neighbours</span><span class="help">Each hump is one access point: as wide as the channels it uses, as tall as its signal here. Hover one for details.</span></div>
+      <div class="as-charts">${bands.map((b) => airspaceChart(b, rows.filter((n) => n.band === b))).join("")}</div>` : ""}
+    ${chanRows ? `<details${(a.channels || []).length > 6 ? " open" : ""}><summary>Channels (${(a.channels || []).filter((c) => bands.includes(c.band)).length} in use)</summary><div class="panel"><div class="scroll"><table><thead><tr><th>Band</th><th>Channel</th><th>Yours</th><th>Networks</th><th>Overlapping</th><th>Strongest</th><th>Airtime used</th><th>Congestion</th></tr></thead><tbody>${chanRows}</tbody></table></div>
+      <p class="help">Airtime % is reported by some access points; otherwise congestion is estimated from the networks heard.</p></div></details>` : ""}
+    ${ssidRows ? `<details><summary>Network names (${(a.ssids || []).length})</summary><div class="panel"><div class="scroll"><table><thead><tr><th></th><th>Name</th><th>Access points</th><th>Bands</th><th>Channels</th><th>Strongest</th><th>Security</th></tr></thead><tbody>${ssidRows}</tbody></table></div></div></details>` : ""}
+    <h3 class="as-h">Every access point heard</h3>`;
+  // hover: one tooltip for every hump
+  const tip = $("#as-tip") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "as-tip", className: "as-tip", hidden: true }));
+  $("#v-summary").querySelectorAll(".as-net").forEach((p) => {
+    p.addEventListener("pointermove", (e) => {
+      const n = all[+p.dataset.i];
+      tip.innerHTML = `<b>${esc(asName(n))}</b>${n.own ? " ★ yours" : ""}<br><span class="mono">${esc((n.bssid || "").toUpperCase())}</span><br>
+        ${n.band} GHz · channel ${n.channel}${n.width_mhz ? ` · ${n.width_mhz} MHz` : ""}<br>Signal ${n.signal_dbm != null ? `${Math.round(n.signal_dbm)} dBm` : "?"} · ${esc(n.security || "")}
+        ${n.stations != null ? `<br>${n.stations} client${n.stations === 1 ? "" : "s"}` : ""}${n.utilisation_pct != null ? `${n.stations != null ? " · " : "<br>"}${n.utilisation_pct}% airtime` : ""}`;
+      tip.hidden = false;
+      const r = tip.getBoundingClientRect();
+      tip.style.left = `${Math.min(innerWidth - r.width - 8, e.clientX + 14)}px`;
+      tip.style.top = `${Math.max(8, e.clientY - r.height - 10)}px`;
+      p.classList.add("hot");
+    });
+    p.addEventListener("pointerleave", () => { tip.hidden = true; p.classList.remove("hot"); });
+  });
+  const sig = (v) => {
+    if (v == null) return "";
+    const r = rate(v), w = Math.max(4, Math.min(100, (v + 95) * 100 / 55));
+    return `<span class="sigbar"><i class="${r ? r[1] : ""}" style="width:${w.toFixed(0)}%"></i></span> ${Math.round(v)} dBm`;
+  };
+  if (!viewState.sort) rows.sort((p, q) => ((p.own ? 0 : 1) - (q.own ? 0 : 1)) || ((q.signal_dbm ?? -100) - (p.signal_dbm ?? -100)));
+  sortable([
+    ["own", "", (n) => (n.own ? 0 : 1)], ["ssid", "Network", (n) => asName(n).toLowerCase()], ["bssid", "Access point", (n) => (n.bssid || "").toUpperCase()],
+    ["band", "Band", (n) => +n.band], ["ch", "Ch", (n) => n.channel], ["width", "Width", (n) => n.width_mhz ?? null],
+    ["sig", "Signal", (n) => n.signal_dbm ?? null], ["sta", "Clients", (n) => n.stations ?? null], ["util", "Airtime", (n) => n.utilisation_pct ?? null],
+    ["sec", "Security", (n) => n.security || ""],
+  ], rows, (n) => `<tr><td>${n.own ? "★" : ""}</td><td>${n.ssid ? esc(n.ssid) : `<span class="help">${esc(asName(n))}</span>`}${n.own_extra && n.ssid ? ` <span class="help">(guest/extra)</span>` : ""}</td>
+    <td class="mono">${esc((n.bssid || "").toUpperCase())}</td><td>${esc(n.band)} GHz</td><td>${n.channel}</td><td>${n.width_mhz ? `${n.width_mhz} MHz` : ""}</td>
+    <td class="sigcell">${sig(n.signal_dbm)}</td><td>${n.stations ?? ""}</td><td>${n.utilisation_pct != null ? `${n.utilisation_pct}%` : ""}</td>
+    <td>${asOpen(n) ? `<span class="weak">${esc(n.security)}</span>` : esc(n.security || "")}</td></tr>`);
+  CSV = { name: "wifi-airspace", head: ["Yours", "Network", "Access point", "Band (GHz)", "Channel", "Width (MHz)", "Signal (dBm)", "Clients", "Airtime (%)", "Security"],
+    rows: rows.map((n) => [n.own ? "yes" : "", n.ssid || asName(n), (n.bssid || "").toUpperCase(), n.band, n.channel, n.width_mhz ?? "",
+      n.signal_dbm != null ? Math.round(n.signal_dbm) : "", n.stations ?? "", n.utilisation_pct ?? "", n.security || ""]) };
+}
+
 // Nearby networks: every access point the lanpulse machine's own Wi-Fi adapter heard in netcheck's
 // last airspace scan (extras.airspace, every 10 min). Yours first, then the strongest neighbours.
 function nearbyNetworks(x) {
@@ -2139,6 +2269,7 @@ function nearbyNetworks(x) {
   const msgs = [...(a.problems || []).map((p) => `<li class="weak">${esc(p)}</li>`), ...(a.notes || []).map((p) => `<li>${esc(p)}</li>`)].join("");
   const when = x.netcheck?.generated ? `, scanned ${ago(x.netcheck.generated)}` : "";
   return `<details open><summary>Nearby networks (${mine.length} yours, ${others} neighbouring)</summary><div class="panel">
+    <p><a class="button ghost" href="${pageHref("airspace")}">Open the Wi-Fi airspace page: channel chart, search, CSV</a></p>
     <p class="help">What the lanpulse machine's own Wi-Fi adapter (${esc(a.interface || "?")}) hears from where it sits${esc(when)}. ★ = your network.
       Clients and airtime are reported by some access points only. Open networks with no password are flagged: a smart speaker or camera broadcasting one has usually lost its Wi-Fi settings.</p>
     ${msgs ? `<ul class="facts">${msgs}</ul>` : ""}
