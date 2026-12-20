@@ -1976,7 +1976,8 @@ function viewDevices(x) {
   };
   $("#v-filters").querySelectorAll(".chip").forEach((c) => { $("span", c).textContent = all.filter(test[c.dataset.f]).length; });
   const rows = all.filter(test[viewState.filter] || test.all).filter(matches);
-  if (!viewState.sort) rows.sort((a, b) => ((b.new ? 1 : 0) - (a.new ? 1 : 0)) || ((b.online ? 1 : 0) - (a.online ? 1 : 0)) || (ipNum(a.ip) - ipNum(b.ip)));
+  const offline = (d) => (d.online ? 0 : 1);      // online devices are always listed first, even when sorting by a column
+  if (!viewState.sort) rows.sort((a, b) => (offline(a) - offline(b)) || ((b.new ? 1 : 0) - (a.new ? 1 : 0)) || (ipNum(a.ip) - ipNum(b.ip)));
   const conn = (d) => (d.link ? linkText({ ...d.link, rssi: null }) : `<span class="help">${x.clients ? "not in router's list" : "connect a router to see"}</span>`);
   $("#v-summary").innerHTML = `<p class="help">${all.filter((d) => d.online).length} online now, ${all.length} seen in total.
     ${x.clients ? "Connection details come from the router." : "Connect your router (admin view) to see wired / 2.4 / 5 GHz and signal for each device."}
@@ -1986,7 +1987,7 @@ function viewDevices(x) {
   // fits the page width: guess and maker under the name, MAC under the IP, first/last seen together
   const withUse = rows.some((d) => d.usage), top = maxUsage(rows);
   sortable([
-    ["state", "", (d) => (d.online ? 0 : 1)],
+    ["state", "", offline],
     ["name", "Name", (d) => `${sortTier(d)}${sortName(d)}`],
     ["ip", "IP · MAC", (d) => ipNum(d.ip)], ["conn", "Connection", (d) => d.link?.type || ""],
     ["rssi", "Signal", (d) => d.link?.rssi ?? null],
@@ -2001,7 +2002,7 @@ function viewDevices(x) {
       <td class="dt-wrap">${conn(d)}</td>
       <td>${d.link?.rssi != null ? `<span class="${d.link.rssi < weakAt ? "weak" : ""}">${Math.round(d.link.rssi)} dBm</span>` : ""}</td>
       ${withUse ? `<td class="dt-wrap">${usageHtml(d.usage, top)}</td>` : ""}
-      <td class="dt-seen">${esc(d.last_seen ? ago(d.last_seen) : "")}<div class="dt-sub">${d.first_seen ? `first ${esc(ago(d.first_seen))}` : ""}</div></td></tr>`);
+      <td class="dt-seen">${esc(d.last_seen ? ago(d.last_seen) : "")}<div class="dt-sub">${d.first_seen ? `first ${esc(ago(d.first_seen))}` : ""}</div></td></tr>`, offline);
   CSV = { name: "devices",                  // rows is now in the order shown
     head: ["Online", "Name", "Name source", "Looks like", "Maker", "IP", "MAC", "Connection", "Access point", "Band (GHz)", "Signal (dBm)", "New", "First seen", "Last seen"],
     rows: rows.map((d) => [d.online ? "yes" : "no", d.name || d.hint || "", d.name ? (d.named ? "you" : "reported") : d.hint ? "guess" : "",
