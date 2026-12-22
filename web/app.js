@@ -3545,6 +3545,10 @@ document.addEventListener("click", async (e) => {
 });
 function viewWalk(x) {
   const v = $("#view");
+  if (!SESSION && !WK.seeded && x.walk?.spots) {   // demo: its sample walk test, as if done on a phone
+    WK.seeded = true;
+    WK.demo = x.walk.spots.map((s, i) => ({ ...s, id: `demo${i}`, device: "Phone (demo)", link: "wifi" }));
+  }
   if (v.dataset.walk !== "1") {
     v.dataset.walk = "1";
     const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>` : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
@@ -3821,7 +3825,7 @@ function fpDraw() {
   let wrap = $("#fp-wrap");
   if (!wrap || wrap.dataset.plan !== plan.id) {
     $("#fp-stage").innerHTML = `<div id="fp-wrap" class="fp-wrap" data-plan="${esc(plan.id)}"><img class="fp-img" alt="${esc(plan.name)}" draggable="false"
-      src="api/floorplan/img/${esc(plan.id)}?t=${plan.t || 0}"><div id="fp-pins" class="fp-pins"></div></div>`;
+      src="${plan.src ? esc(plan.src) : `api/floorplan/img/${esc(plan.id)}?t=${plan.t || 0}`}"><div id="fp-pins" class="fp-pins"></div></div>`;
     wrap = $("#fp-wrap");
   }
   wrap.classList.toggle("editing", editing);

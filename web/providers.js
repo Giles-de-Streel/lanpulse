@@ -61,6 +61,11 @@ export const PROVIDERS = {
           m.hourly = (m.hourly || []).map(([t, u, d]) => [Math.floor((t + sh) / 3600) * 3600, u, d]);
         }
       }
+      // epoch-second times: walk test results and laptop spot scans
+      const sec = Math.round(shift / 1000), ex = s.extras || {};
+      if (ex.walk) { ex.walk.last_t += sec; for (const r of ex.walk.spots || []) r.t += sec; }
+      for (const r of ex.spot_scans || []) r.t += sec;
+      for (const p of ex.floorplans?.plans || []) p.t += sec;
       // ?scale=200 pads the demo to about that many tiles, to preview how big sites look
       const want = parseInt(new URLSearchParams(location.search).get("scale") || "0", 10);
       if (want > 0) {

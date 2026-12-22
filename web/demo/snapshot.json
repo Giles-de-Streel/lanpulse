@@ -15081,6 +15081,757 @@
   "wifi_live": {
    "until": null,
    "every_s": 60
+  },
+  "device_places": {
+   "02:00:5E:00:00:82": "Front door",
+   "02:00:5E:00:00:83": "Parking lot",
+   "02:00:5E:00:00:84": "Hall",
+   "02:00:5E:00:00:7A": "Hall",
+   "02:00:5E:00:00:7E": "Office",
+   "02:00:5E:00:00:7C": "Office",
+   "02:00:5E:00:00:81": "Lounge",
+   "02:00:5E:00:00:8F": "Classroom wing",
+   "02:00:5E:00:00:85": "Classroom wing",
+   "02:00:5E:00:00:8B": "Garden"
+  },
+  "walk": {
+   "count": 7,
+   "last_t": 1767264960,
+   "spots": [
+    {
+     "spot": "Lounge",
+     "t": 1767264960,
+     "down_mbps": 455,
+     "up_mbps": 260,
+     "ping_ms": 7,
+     "rssi": -52,
+     "signal_old": false
+    },
+    {
+     "spot": "Classroom wing",
+     "t": 1767264660,
+     "down_mbps": 96,
+     "up_mbps": 44,
+     "ping_ms": 18,
+     "rssi": -70,
+     "signal_old": false
+    },
+    {
+     "spot": "Garden",
+     "t": 1767264360,
+     "down_mbps": 21,
+     "up_mbps": 9.5,
+     "ping_ms": 31,
+     "rssi": -78,
+     "signal_old": false
+    },
+    {
+     "spot": "Parking lot",
+     "t": 1767264000,
+     "down_mbps": 7.5,
+     "up_mbps": 2.8,
+     "ping_ms": 48,
+     "rssi": -82,
+     "signal_old": false
+    },
+    {
+     "spot": "Front door",
+     "t": 1767263640,
+     "down_mbps": 142,
+     "up_mbps": 71,
+     "ping_ms": 15,
+     "rssi": -64,
+     "signal_old": false
+    },
+    {
+     "spot": "Hall",
+     "t": 1767263340,
+     "down_mbps": 288,
+     "up_mbps": 164,
+     "ping_ms": 9,
+     "rssi": -58,
+     "signal_old": false
+    },
+    {
+     "spot": "Office",
+     "t": 1767263100,
+     "down_mbps": 512,
+     "up_mbps": 318,
+     "ping_ms": 6,
+     "rssi": -49,
+     "signal_old": false
+    }
+   ]
+  },
+  "spot_scans": [
+   {
+    "spot": "Parking lot",
+    "host": "OFFICE-LAPTOP",
+    "t": 1767263400,
+    "connected": null,
+    "heard": [
+     {
+      "bssid": "02:00:5e:00:00:04",
+      "ssid": "Example-Site",
+      "band": "2.4",
+      "channel": 6,
+      "signal_dbm": -79,
+      "width_mhz": 20,
+      "utilisation_pct": null
+     },
+     {
+      "bssid": "02:00:5e:00:00:03",
+      "ssid": "Example-Site",
+      "band": "2.4",
+      "channel": 6,
+      "signal_dbm": -84,
+      "width_mhz": 20,
+      "utilisation_pct": null
+     },
+     {
+      "bssid": "06:00:5e:00:00:04",
+      "ssid": "Example-Site",
+      "band": "5",
+      "channel": 36,
+      "signal_dbm": -88,
+      "width_mhz": 80,
+      "utilisation_pct": null
+     }
+    ]
+   },
+   {
+    "spot": "Front door",
+    "host": "OFFICE-LAPTOP",
+    "t": 1767263760,
+    "connected": null,
+    "heard": [
+     {
+      "bssid": "02:00:5e:00:00:03",
+      "ssid": "Example-Site",
+      "band": "2.4",
+      "channel": 6,
+      "signal_dbm": -60,
+      "width_mhz": 20,
+      "utilisation_pct": null
+     },
+     {
+      "bssid": "06:00:5e:00:00:03",
+      "ssid": "Example-Site",
+      "band": "5",
+      "channel": 36,
+      "signal_dbm": -66,
+      "width_mhz": 80,
+      "utilisation_pct": null
+     },
+     {
+      "bssid": "02:00:5e:00:00:01",
+      "ssid": "Example-Site",
+      "band": "2.4",
+      "channel": 6,
+      "signal_dbm": -73,
+      "width_mhz": 20,
+      "utilisation_pct": null
+     }
+    ]
+   },
+   {
+    "spot": "Garden",
+    "host": "OFFICE-LAPTOP",
+    "t": 1767264120,
+    "connected": null,
+    "heard": [
+     {
+      "bssid": "02:00:5e:00:00:04",
+      "ssid": "Example-Site",
+      "band": "2.4",
+      "channel": 6,
+      "signal_dbm": -74,
+      "width_mhz": 20,
+      "utilisation_pct": null
+     },
+     {
+      "bssid": "06:00:5e:00:00:04",
+      "ssid": "Example-Site",
+      "band": "5",
+      "channel": 36,
+      "signal_dbm": -83,
+      "width_mhz": 80,
+      "utilisation_pct": null
+     }
+    ]
+   },
+   {
+    "spot": "Classroom wing",
+    "host": "OFFICE-LAPTOP",
+    "t": 1767264480,
+    "connected": null,
+    "heard": [
+     {
+      "bssid": "02:00:5e:00:00:04",
+      "ssid": "Example-Site",
+      "band": "2.4",
+      "channel": 6,
+      "signal_dbm": -52,
+      "width_mhz": 20,
+      "utilisation_pct": null
+     },
+     {
+      "bssid": "06:00:5e:00:00:04",
+      "ssid": "Example-Site",
+      "band": "5",
+      "channel": 36,
+      "signal_dbm": -58,
+      "width_mhz": 80,
+      "utilisation_pct": null
+     },
+     {
+      "bssid": "06:00:5e:00:00:03",
+      "ssid": "Example-Site",
+      "band": "5",
+      "channel": 36,
+      "signal_dbm": -77,
+      "width_mhz": 80,
+      "utilisation_pct": null
+     }
+    ]
+   }
+  ],
+  "airspace_reports": [
+   {
+    "id": "office-laptop",
+    "host": "OFFICE-LAPTOP",
+    "ip": "192.168.1.61",
+    "adapter": "Example Wi-Fi 7 BE200",
+    "os": "Windows 11",
+    "generated": "2026-01-01T11:48:00+00:00",
+    "spot": null,
+    "net": "demo",
+    "connected": {
+     "ssid": "Example-Site",
+     "bssid": "02:00:5e:00:01:2d",
+     "phy": "Wi-Fi 7 (802.11be)",
+     "band": "5",
+     "channel": 36,
+     "signal_dbm": -47,
+     "rx_mbps": 2161,
+     "tx_mbps": 1729
+    },
+    "networks": [
+     {
+      "bssid": "02:00:5e:00:01:2d",
+      "ssid": "Example-Site",
+      "band": "2.4",
+      "channel": 6,
+      "signal_dbm": -44,
+      "secure": true,
+      "security": "WPA3/WPA2",
+      "width_mhz": 20,
+      "utilisation_pct": 78,
+      "stations": 14,
+      "associated": false,
+      "own": true,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:32",
+      "ssid": "Example-Site-Guest",
+      "band": "2.4",
+      "channel": 6,
+      "signal_dbm": -45,
+      "secure": true,
+      "security": "WPA2",
+      "width_mhz": 20,
+      "utilisation_pct": 78,
+      "stations": 4,
+      "associated": false,
+      "own": true,
+      "own_hidden": true,
+      "own_extra": true,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:30",
+      "ssid": "Example-Site",
+      "band": "2.4",
+      "channel": 3,
+      "signal_dbm": -61,
+      "secure": true,
+      "security": "WPA3/WPA2",
+      "width_mhz": 20,
+      "utilisation_pct": 41,
+      "stations": 6,
+      "associated": false,
+      "own": true,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:2e",
+      "ssid": "Example-Site",
+      "band": "5",
+      "channel": 36,
+      "signal_dbm": -47,
+      "secure": true,
+      "security": "WPA3/WPA2",
+      "width_mhz": 80,
+      "utilisation_pct": 22,
+      "stations": 9,
+      "associated": false,
+      "own": true,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:33",
+      "ssid": "Example-Site-Guest",
+      "band": "5",
+      "channel": 36,
+      "signal_dbm": -47,
+      "secure": true,
+      "security": "WPA2",
+      "width_mhz": 80,
+      "utilisation_pct": 22,
+      "stations": 2,
+      "associated": false,
+      "own": true,
+      "own_hidden": true,
+      "own_extra": true,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:34",
+      "ssid": null,
+      "band": "5",
+      "channel": 36,
+      "signal_dbm": -48,
+      "secure": true,
+      "security": "WPA3",
+      "width_mhz": 80,
+      "utilisation_pct": 22,
+      "stations": 0,
+      "associated": false,
+      "own": true,
+      "own_hidden": true,
+      "own_extra": true,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:31",
+      "ssid": "Example-Site",
+      "band": "5",
+      "channel": 149,
+      "signal_dbm": -66,
+      "secure": true,
+      "security": "WPA3/WPA2",
+      "width_mhz": 80,
+      "utilisation_pct": 18,
+      "stations": 5,
+      "associated": false,
+      "own": true,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:f9",
+      "ssid": "Example-Site",
+      "band": "6",
+      "channel": 69,
+      "signal_dbm": -58,
+      "secure": true,
+      "security": "WPA3",
+      "width_mhz": 320,
+      "utilisation_pct": 3,
+      "stations": 2,
+      "associated": false,
+      "own": true,
+      "phy": "Wi-Fi 7 (802.11be)",
+      "only_here": true
+     },
+     {
+      "bssid": "02:00:5e:00:01:94",
+      "ssid": "Office-Upstairs",
+      "band": "2.4",
+      "channel": 4,
+      "signal_dbm": -67,
+      "secure": true,
+      "security": "WPA3/WPA2",
+      "width_mhz": 20,
+      "utilisation_pct": null,
+      "stations": null,
+      "associated": false,
+      "own": false,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:92",
+      "ssid": "NETGEAR-Home",
+      "band": "2.4",
+      "channel": 6,
+      "signal_dbm": -69,
+      "secure": true,
+      "security": "WPA2",
+      "width_mhz": 20,
+      "utilisation_pct": null,
+      "stations": null,
+      "associated": false,
+      "own": false,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:90",
+      "ssid": "Cafe-Next-Door",
+      "band": "2.4",
+      "channel": 1,
+      "signal_dbm": -71,
+      "secure": true,
+      "security": "WPA2",
+      "width_mhz": 20,
+      "utilisation_pct": null,
+      "stations": null,
+      "associated": false,
+      "own": false,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:93",
+      "ssid": "Printer-Direct-55",
+      "band": "2.4",
+      "channel": 6,
+      "signal_dbm": -73,
+      "secure": true,
+      "security": "WPA2",
+      "width_mhz": 20,
+      "utilisation_pct": null,
+      "stations": null,
+      "associated": false,
+      "own": false,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:95",
+      "ssid": "Office-Upstairs",
+      "band": "5",
+      "channel": 52,
+      "signal_dbm": -74,
+      "secure": true,
+      "security": "WPA3/WPA2",
+      "width_mhz": 80,
+      "utilisation_pct": null,
+      "stations": null,
+      "associated": false,
+      "own": false,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     },
+     {
+      "bssid": "02:00:5e:00:01:91",
+      "ssid": "Cafe-Next-Door",
+      "band": "5",
+      "channel": 44,
+      "signal_dbm": -78,
+      "secure": true,
+      "security": "WPA2",
+      "width_mhz": 80,
+      "utilisation_pct": null,
+      "stations": null,
+      "associated": false,
+      "own": false,
+      "phy": "Wi-Fi 6 (802.11ax)",
+      "only_here": false
+     }
+    ],
+    "channels": [
+     {
+      "band": "2.4",
+      "channel": 1,
+      "networks": 1,
+      "yours": 0,
+      "strongest_dbm": -71,
+      "utilisation_pct": null,
+      "overlapping": 2,
+      "congestion": "light",
+      "basis": "estimated from neighbours"
+     },
+     {
+      "band": "2.4",
+      "channel": 3,
+      "networks": 1,
+      "yours": 1,
+      "strongest_dbm": -61,
+      "utilisation_pct": 41,
+      "overlapping": 6,
+      "congestion": "moderate",
+      "basis": "measured airtime"
+     },
+     {
+      "band": "2.4",
+      "channel": 4,
+      "networks": 1,
+      "yours": 0,
+      "strongest_dbm": -67,
+      "utilisation_pct": null,
+      "overlapping": 6,
+      "congestion": "heavy",
+      "basis": "estimated from neighbours"
+     },
+     {
+      "band": "2.4",
+      "channel": 6,
+      "networks": 4,
+      "yours": 2,
+      "strongest_dbm": -44,
+      "utilisation_pct": 78,
+      "overlapping": 2,
+      "congestion": "heavy",
+      "basis": "measured airtime"
+     },
+     {
+      "band": "5",
+      "channel": 36,
+      "networks": 3,
+      "yours": 3,
+      "strongest_dbm": -47,
+      "utilisation_pct": 22,
+      "overlapping": 0,
+      "congestion": "light",
+      "basis": "measured airtime"
+     },
+     {
+      "band": "5",
+      "channel": 44,
+      "networks": 1,
+      "yours": 0,
+      "strongest_dbm": -78,
+      "utilisation_pct": null,
+      "overlapping": 0,
+      "congestion": "clear",
+      "basis": "estimated from neighbours"
+     },
+     {
+      "band": "5",
+      "channel": 52,
+      "networks": 1,
+      "yours": 0,
+      "strongest_dbm": -74,
+      "utilisation_pct": null,
+      "overlapping": 0,
+      "congestion": "clear",
+      "basis": "estimated from neighbours"
+     },
+     {
+      "band": "5",
+      "channel": 149,
+      "networks": 1,
+      "yours": 1,
+      "strongest_dbm": -66,
+      "utilisation_pct": 18,
+      "overlapping": 0,
+      "congestion": "light",
+      "basis": "measured airtime"
+     },
+     {
+      "band": "6",
+      "channel": 69,
+      "networks": 1,
+      "yours": 1,
+      "strongest_dbm": -58,
+      "utilisation_pct": 3,
+      "overlapping": 0,
+      "congestion": "clear",
+      "basis": "measured airtime"
+     }
+    ],
+    "ssids": [
+     {
+      "ssid": "Example-Site",
+      "own": true,
+      "access_points": 5,
+      "bands": [
+       "2.4",
+       "5",
+       "6"
+      ],
+      "channels": [
+       "2.4/3",
+       "2.4/6",
+       "5/36",
+       "5/149",
+       "6/69"
+      ],
+      "strongest_dbm": -44,
+      "security": [
+       "WPA3",
+       "WPA3/WPA2"
+      ]
+     },
+     {
+      "ssid": "Example-Site-Guest",
+      "own": true,
+      "access_points": 2,
+      "bands": [
+       "2.4",
+       "5"
+      ],
+      "channels": [
+       "2.4/6",
+       "5/36"
+      ],
+      "strongest_dbm": -45,
+      "security": [
+       "WPA2"
+      ]
+     },
+     {
+      "ssid": "Office-Upstairs",
+      "own": false,
+      "access_points": 2,
+      "bands": [
+       "2.4",
+       "5"
+      ],
+      "channels": [
+       "2.4/4",
+       "5/52"
+      ],
+      "strongest_dbm": -67,
+      "security": [
+       "WPA3/WPA2"
+      ]
+     },
+     {
+      "ssid": "NETGEAR-Home",
+      "own": false,
+      "access_points": 1,
+      "bands": [
+       "2.4"
+      ],
+      "channels": [
+       "2.4/6"
+      ],
+      "strongest_dbm": -69,
+      "security": [
+       "WPA2"
+      ]
+     },
+     {
+      "ssid": "Cafe-Next-Door",
+      "own": false,
+      "access_points": 2,
+      "bands": [
+       "2.4",
+       "5"
+      ],
+      "channels": [
+       "2.4/1",
+       "5/44"
+      ],
+      "strongest_dbm": -71,
+      "security": [
+       "WPA2"
+      ]
+     },
+     {
+      "ssid": "Printer-Direct-55",
+      "own": false,
+      "access_points": 1,
+      "bands": [
+       "2.4"
+      ],
+      "channels": [
+       "2.4/6"
+      ],
+      "strongest_dbm": -73,
+      "security": [
+       "WPA2"
+      ]
+     }
+    ],
+    "hidden_count": 1,
+    "own_ssids": [
+     "Example-Site"
+    ],
+    "adapter_bands": [
+     "2.4",
+     "5",
+     "6"
+    ],
+    "only_here": 1
+   }
+  ],
+  "floorplans": {
+   "plans": [
+    {
+     "id": "demo00000000plan",
+     "name": "Ground floor",
+     "t": 1767268800,
+     "src": "demo/floorplan.svg"
+    }
+   ],
+   "pins": {
+    "p:Front door": {
+     "plan": "demo00000000plan",
+     "x": 0.31,
+     "y": 0.17
+    },
+    "p:Hall": {
+     "plan": "demo00000000plan",
+     "x": 0.24,
+     "y": 0.36
+    },
+    "p:Office": {
+     "plan": "demo00000000plan",
+     "x": 0.59,
+     "y": 0.29
+    },
+    "p:Lounge": {
+     "plan": "demo00000000plan",
+     "x": 0.74,
+     "y": 0.5
+    },
+    "p:Classroom wing": {
+     "plan": "demo00000000plan",
+     "x": 0.47,
+     "y": 0.7
+    },
+    "p:Parking lot": {
+     "plan": "demo00000000plan",
+     "x": 0.5,
+     "y": 0.92
+    },
+    "p:Garden": {
+     "plan": "demo00000000plan",
+     "x": 0.06,
+     "y": 0.56
+    },
+    "n:02:00:5E:00:00:01": {
+     "plan": "demo00000000plan",
+     "x": 0.65,
+     "y": 0.2
+    },
+    "n:02:00:5E:00:00:03": {
+     "plan": "demo00000000plan",
+     "x": 0.38,
+     "y": 0.44
+    },
+    "n:02:00:5E:00:00:04": {
+     "plan": "demo00000000plan",
+     "x": 0.8,
+     "y": 0.7
+    },
+    "n:02:00:5E:00:00:05": {
+     "plan": "demo00000000plan",
+     "x": 0.83,
+     "y": 0.25
+    }
+   }
   }
  },
  "summary": {

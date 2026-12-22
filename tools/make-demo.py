@@ -353,6 +353,64 @@ for n in nodes:
         extras["wifi_quality"]["node:" + n["mac"].upper()] = {**a, "name": n["name"]}
 extras["wifi_live"] = {"until": None, "every_s": 60}
 
+# ---------------------------------------------------------------- places, walk test, laptop scans, floor plan
+# Where things are, how each spot tested, what a laptop heard there, and a floor plan with pins. The parking lot
+# camera is the problem spot: weak signal, poor walk test, only faint access points heard there.
+import netcheck
+by_name = {c["name"]: c for c in clients}
+node_mac = {n["name"]: n["mac"] for n in nodes}
+PLACES = {"Camera: Front door": "Front door", "Camera: Parking lot": "Parking lot", "Thermostat: Hall": "Hall",
+          "Hall projector": "Hall", "Laptop-Pastor": "Office", "Front office printer": "Office", "Smart TV: Lounge": "Lounge",
+          "Chromebook-Classroom-1": "Classroom wing", "Thermostat: Classroom wing": "Classroom wing", "Sensor-Garden": "Garden"}
+extras["device_places"] = {by_name[d]["mac"].upper(): p for d, p in PLACES.items()}
+# walk test: (spot, minutes ago, down, up, ping, rssi)
+WALK = [("Office", 95, 512, 318, 6, -49), ("Hall", 91, 288, 164, 9, -58), ("Front door", 86, 142, 71, 15, -64),
+        ("Parking lot", 80, 7.5, 2.8, 48, -82), ("Garden", 74, 21, 9.5, 31, -78), ("Classroom wing", 69, 96, 44, 18, -70),
+        ("Lounge", 64, 455, 260, 7, -52)]
+extras["walk"] = {"count": len(WALK), "last_t": T0s - WALK[-1][1] * 60,
+                  "spots": [{"spot": s, "t": T0s - m * 60, "down_mbps": d, "up_mbps": u, "ping_ms": p, "rssi": r, "signal_old": False}
+                            for s, m, d, u, p, r in reversed(WALK)]}
+# a laptop walking round with wifi-scan.ps1 -Walk: the strongest signal from each node, per band
+def heard(node, band, sig, k):
+    m = [int(x, 16) for x in node_mac[node].split(":")]
+    if k == 2:                   # 5 GHz radio: the node's address with the first byte changed, as mesh systems often do
+        m[0] ^= 0x04
+    return {"bssid": ":".join("%02x" % v for v in m), "ssid": "Example-Site", "band": band,
+            "channel": 6 if band == "2.4" else 36, "signal_dbm": sig, "width_mhz": 20 if band == "2.4" else 80, "utilisation_pct": None}
+SCANS = {"Parking lot": [("Mesh point: Classroom wing", "2.4", -79, 1), ("Mesh point: Hall", "2.4", -84, 1), ("Mesh point: Classroom wing", "5", -88, 2)],
+         "Front door": [("Mesh point: Hall", "2.4", -60, 1), ("Mesh point: Hall", "5", -66, 2), ("Main router", "2.4", -73, 1)],
+         "Garden": [("Mesh point: Classroom wing", "2.4", -74, 1), ("Mesh point: Classroom wing", "5", -83, 2)],
+         "Classroom wing": [("Mesh point: Classroom wing", "2.4", -52, 1), ("Mesh point: Classroom wing", "5", -58, 2), ("Mesh point: Hall", "5", -77, 2)]}
+extras["spot_scans"] = [{"spot": s, "host": "OFFICE-LAPTOP", "t": T0s - (90 - i * 6) * 60, "connected": None,
+                         "heard": [heard(*h) for h in hs]} for i, (s, hs) in enumerate(SCANS.items())]
+# the same laptop's full scan from the office: a Wi-Fi 7 adapter, so it also hears a 6 GHz access point the
+# lanpulse machine misses
+rep = [dict(a, phy="Wi-Fi 6 (802.11ax)") for a in aps if a["band"] != "6" and a["signal_dbm"] > -80]
+rep.append({"bssid": "02:00:5e:00:01:f9", "ssid": "Example-Site", "band": "6", "channel": 69, "signal_dbm": -58, "secure": True,
+            "security": "WPA3", "width_mhz": 320, "utilisation_pct": 3, "stations": 2, "associated": False, "own": True,
+            "phy": "Wi-Fi 7 (802.11be)"})
+box_b = {a["bssid"] for a in aps}
+for a in rep:
+    a["only_here"] = a["bssid"] not in box_b
+ssids, hidden = netcheck.ssid_summary(rep)
+extras["airspace_reports"] = [{
+    "id": "office-laptop", "host": "OFFICE-LAPTOP", "ip": "192.168.1.61", "adapter": "Example Wi-Fi 7 BE200", "os": "Windows 11",
+    "generated": ago(minutes=12), "spot": None, "net": "demo",
+    "connected": {"ssid": "Example-Site", "bssid": rep[0]["bssid"], "phy": "Wi-Fi 7 (802.11be)", "band": "5", "channel": 36,
+                  "signal_dbm": -47, "rx_mbps": 2161, "tx_mbps": 1729},
+    "networks": sorted(rep, key=lambda n: (not n["own"], float(n["band"]), -n["signal_dbm"])),
+    "channels": netcheck.congestion(rep, {a["bssid"] for a in rep if a["own"]}), "ssids": ssids, "hidden_count": hidden,
+    "own_ssids": ["Example-Site"], "adapter_bands": sorted({a["band"] for a in rep}, key=float),
+    "only_here": sum(1 for a in rep if a["only_here"])}]
+# floor plan: web/demo/floorplan.svg (a sketch like the page's own "Sketch the rooms"), with pins
+PIN = {"p:Front door": (.31, .17), "p:Hall": (.24, .36), "p:Office": (.59, .29), "p:Lounge": (.74, .5),
+       "p:Classroom wing": (.47, .7), "p:Parking lot": (.5, .92), "p:Garden": (.06, .56),
+       "n:" + node_mac["Main router"].upper(): (.65, .2), "n:" + node_mac["Mesh point: Hall"].upper(): (.38, .44),
+       "n:" + node_mac["Mesh point: Classroom wing"].upper(): (.8, .7), "n:" + node_mac["Access point: Kitchen"].upper(): (.83, .25)}
+extras["floorplans"] = {"plans": [{"id": "demo00000000plan", "name": "Ground floor", "t": T0s, "src": "demo/floorplan.svg"}],
+                        "pins": {k: {"plan": "demo00000000plan", "x": x, "y": y} for k, (x, y) in PIN.items()}}
+
+
 snap = {"schema": "lanpulse.snapshot/1", "generated": iso(T0), "sources": [{"name": "demo", "ok": True}],
         "site": {"name": "Example Site",
                  "description": "Sample data. Green means working, amber means worth a look, red means not responding."},
