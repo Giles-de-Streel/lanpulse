@@ -249,13 +249,15 @@ function renderQuick(items, x) {
   // hands-on tests run from the lanpulse machine (anyone on the local network)
   el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("tools")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
     <b>Tools</b><span>ping, traceroute, DNS, ARP</span><i aria-hidden="true">↗</i></a>`);
-  // Wi-Fi walk test: its results once there are some (wall screen too), otherwise a way in (not on the wall screen)
-  const walk = x.walk;
-  if (walk?.spots?.length) {
-    const v = walk.spots.map((s) => wkVerdict(s)[0]), poor = v.filter((k) => k === "poor").length, fair = v.filter((k) => k === "fair").length;
-    const sum = `${walk.spots.length} spot${walk.spots.length === 1 ? "" : "s"}${poor ? ` · <em class="wk-v poor">${poor} poor</em>` : ""}${fair ? ` · ${fair} OK` : ""} · ${esc(ago(new Date(walk.last_t * 1000).toISOString()))}`;
-    el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("walk")}" title="${esc(sum.replace(/<[^>]+>/g, ""))}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
-      <b>Walk test results</b><span>${sum}</span><i aria-hidden="true">↗</i></a>`);
+  // Places and the Wi-Fi walk test: what lives where and how good each spot tested (wall screen too, once there
+  // are some); otherwise a way in to the walk test (not on the wall screen)
+  const walk = x.walk, placed = Object.keys(x.device_places || {}).length;
+  if (walk?.spots?.length || placed) {
+    const v = (walk?.spots || []).map((s) => wkVerdict(s)[0]), poor = v.filter((k) => k === "poor").length;
+    const nPlaces = new Set([...Object.values(x.device_places || {}), ...(walk?.spots || []).map((s) => s.spot)].map((p) => p.toLowerCase())).size;
+    const sum = `${nPlaces} place${nPlaces === 1 ? "" : "s"}${placed ? ` · ${placed} device${placed === 1 ? "" : "s"}` : ""}${poor ? ` · ${poor} poor spot${poor === 1 ? "" : "s"}` : ""}`;
+    el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("walk")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
+      <b>Places &amp; walk test</b><span>${sum}</span><i aria-hidden="true">↗</i></a>`);
   } else if (!KIOSK) {
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("walk")}" target="_blank" rel="noopener">
       <b>Walk test</b><span>Wi-Fi speed spot by spot</span><i aria-hidden="true">↗</i></a>`);
@@ -655,7 +657,7 @@ function renderBoxIps(box) {
 let sideSort = (() => { try { return localStorage.getItem("lp-side-sort") || "auto"; } catch { return "auto"; } })();
 let sideX = null;
 let sideQ = "";                                                  // devices column search (not on the wall screen)
-const sideHay = (d) => [d.name, d.hint, d.vendor, d.ip, d.mac, d.link?.node].filter(Boolean).join(" ").toLowerCase();
+const sideHay = (d) => [d.name, d.hint, d.vendor, d.ip, d.mac, d.link?.node, placeOf(d)].filter(Boolean).join(" ").toLowerCase();
 function filterSide() {
   const list = $("#side .sd-list");
   if (!list) return;
@@ -701,8 +703,8 @@ function renderSide(x) {
     ${KIOSK ? "" : `<div class="sd-search"><input id="sd-q" type="search" placeholder="Search name, IP, MAC, maker…" autocomplete="off" aria-label="Search devices" value="${esc(sideQ)}"><span id="sd-count" class="help"></span></div>`}
     <ul class="sd-list">${live.length ? "" : `<li class="help">No devices online right now</li>`}${KIOSK ? "" : `<li id="sd-none" class="help" hidden>No online device matches. <a href="${hrefAll}"${tgt}>Search all devices ↗</a></li>`}${live.map((d) => `<li class="sd-row${d.online ? "" : " off"}" data-q="${esc(sideHay(d))}" data-tip="${esc(clueText(d))}">
       <span class="sdot ${d.online ? "up" : ""}"></span>
-      <span class="sd-name">${devLabel(d)}${renameBtn(d)}${d.new ? ` <span class="chip warn">new</span>` : ""}${d.this_box ? ` <span class="chip">the lanpulse machine</span>` : ""}</span>
-      <span class="sd-ip">${esc(d.ip || "")}</span>${d.link || d.mac ? `<span class="sd-link"><span>${d.link ? linkText(d.link) : ""}</span><span class="sd-mac mono">${esc((d.mac || "").toUpperCase())}</span></span>` : ""}${byUsage ? `<span class="sd-use">${usageHtml(d.usage, top)}</span>` : ""}</li>`).join("")}</ul>
+      <span class="sd-name">${devLabel(d)}${renameBtn(d)}${placeBtn(d)}${d.new ? ` <span class="chip warn">new</span>` : ""}${d.this_box ? ` <span class="chip">the lanpulse machine</span>` : ""}</span>
+      <span class="sd-ip">${esc(d.ip || "")}</span>${d.link || d.mac ? `<span class="sd-link"><span>${[d.link ? linkText(d.link) : "", placeTag(d)].filter(Boolean).join(" · ")}</span><span class="sd-mac mono">${esc((d.mac || "").toUpperCase())}</span></span>` : ""}${byUsage ? `<span class="sd-use">${usageHtml(d.usage, top)}</span>` : ""}</li>`).join("")}</ul>
     <a class="sd-more" href="${hrefAll}"${tgt}>All devices, including offline ↗</a>`;
   filterSide();
   if (focused) { const n = $("#sd-q"); n.focus(); n.setSelectionRange(caret, caret); }
@@ -1817,7 +1819,7 @@ function renderView(snap) {
   const v = $("#view");
   v.hidden = false;
   const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "airspace" ? "Wi-Fi airspace" : VIEW === "details" ? "Details" : VIEW === "history" ? "History"
-    : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : VIEW === "diagram" ? "Network diagram" : VIEW === "walk" ? "Wi-Fi walk test" : "Devices on the network";
+    : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : VIEW === "diagram" ? "Network diagram" : VIEW === "walk" ? "Places and Wi-Fi walk test" : "Devices on the network";
   document.title = `${title} · ${site.name || "lanpulse"}`;
   $("#site-name").textContent = title;
   $("#site-desc").textContent = site.name || "";
@@ -1915,7 +1917,7 @@ function sortable(cols, rows, render, first, body) {
 
 const ipNum = (ip) => (ip || "").split(".").reduce((a, n) => a * 256 + (+n || 0), 0) || null;
 const tsOf = (s) => (s ? Date.parse(String(s).replace(" ", "T") + (/[Z+]/.test(String(s).slice(10)) ? "" : "Z")) : null);
-const matches = (d) => !viewState.q || [d.name, d.hint, d.ip, d.mac, d.vendor, d.link?.node, d.link?.band && `${d.link.band} ghz`]
+const matches = (d) => !viewState.q || [d.name, d.hint, d.ip, d.mac, d.vendor, d.link?.node, d.link?.band && `${d.link.band} ghz`, placeOf(d)]
   .some((f) => f && String(f).toLowerCase().includes(viewState.q));
 
 // "Which one is it?": the lanpulse machine sweeps the network every few seconds (api/presence, an ARP
@@ -2166,7 +2168,7 @@ function viewDevices(x) {
   const conn = (d) => (d.link ? linkText({ ...d.link, rssi: null }) : `<span class="help">${x.clients ? "not in router's list" : "connect a router to see"}</span>`);
   $("#v-summary").innerHTML = `<p class="help">${all.filter((d) => d.online).length} online now, ${all.length} seen in total.
     ${x.clients ? "Connection details come from the router." : "Connect your router (admin view) to see wired / 2.4 / 5 GHz and signal for each device."}
-    ${canRename() ? "Click ✎ to rename a device." : "Names and makers come from the device finder (NetAlertX); rename devices there."}</p>
+    ${canRename() ? "Click ✎ to rename a device, 📍 to say where it is." : "Names and makers come from the device finder (NetAlertX); rename devices there."}</p>
     <p class="help name-key">Plain names are ones you gave · <span class="reported">“quoted”</span> names are what the device or router reports (not confirmed) · <span class="guess">Probably …</span> is the lanpulse machine's guess
       · <label class="dg-toggle"><input type="checkbox" id="dg-on"${groupOn() ? " checked" : ""}> Group alike devices</label></p>
     ${canRename() ? finderPanel(all) : ""}`;
@@ -2177,7 +2179,7 @@ function viewDevices(x) {
     ["state", "", offline],
     ["name", "Name", (d) => `${sortTier(d)}${sortName(d)}`],
     ["ip", "IP · MAC", (d) => ipNum(d.ip)], ["conn", "Connection", (d) => d.link?.type || ""],
-    ["rssi", "Signal", (d) => d.link?.rssi ?? null],
+    ["rssi", "Signal", (d) => d.link?.rssi ?? null], ["place", "Place", (d) => placeOf(d).toLowerCase() || null],
     ...(withUse ? [["usage", "Usage", (d) => usageVal(d)]] : []),
     ["last", "Seen", (d) => tsOf(d.last_seen)],
   ], rows, (d) => `<tr class="${d.online ? "" : "off"}">
@@ -2188,14 +2190,15 @@ function viewDevices(x) {
       <td class="dt-addr">${esc(d.ip || "")}<div class="dt-sub mono">${esc((d.mac || "").toUpperCase())}</div></td>
       <td class="dt-wrap">${conn(d)}</td>
       <td>${d.link?.rssi != null ? `<span class="${d.link.rssi < weakAt ? "weak" : ""}">${Math.round(d.link.rssi)} dBm</span>` : ""}</td>
+      <td class="dt-wrap">${esc(placeOf(d))}${placeBtn(d)}</td>
       ${withUse ? `<td class="dt-wrap">${usageHtml(d.usage, top)}</td>` : ""}
       <td class="dt-seen">${esc(d.last_seen ? ago(d.last_seen) : "")}<div class="dt-sub">${d.first_seen ? `first ${esc(ago(d.first_seen))}` : ""}</div></td></tr>`, offline,
-    groupedBody(6 + (withUse ? 1 : 0)));
+    groupedBody(7 + (withUse ? 1 : 0)));
   CSV = { name: "devices",                  // rows is now in the order shown
-    head: ["Online", "Name", "Name source", "Looks like", "Maker", "IP", "MAC", "Connection", "Access point", "Band (GHz)", "Signal (dBm)", "New", "First seen", "Last seen"],
+    head: ["Online", "Name", "Name source", "Looks like", "Maker", "IP", "MAC", "Connection", "Access point", "Band (GHz)", "Signal (dBm)", "Place", "New", "First seen", "Last seen"],
     rows: rows.map((d) => [d.online ? "yes" : "no", d.name || d.hint || "", d.name ? (d.named ? "you" : "reported") : d.hint ? "guess" : "",
       d.name && d.hint ? d.hint : "", d.vendor || "", d.ip || "", (d.mac || "").toUpperCase(), d.link?.type || "", d.link?.node || "",
-      d.link?.band ?? "", d.link?.rssi != null ? Math.round(d.link.rssi) : "", d.new ? "yes" : "", isoOrEmpty(tsOf(d.first_seen)), isoOrEmpty(tsOf(d.last_seen))]) };
+      d.link?.band ?? "", d.link?.rssi != null ? Math.round(d.link.rssi) : "", placeOf(d), d.new ? "yes" : "", isoOrEmpty(tsOf(d.first_seen)), isoOrEmpty(tsOf(d.last_seen))]) };
 }
 
 function viewWifi(x) {
@@ -2562,6 +2565,7 @@ function openMapDevice(d, x) {
     ["Looks like", d.hint && esc(d.hint)],
     ["Connection", d.link ? linkText({ ...l, rssi: null }) : "Not reported by the router"],
     ["Signal now", dbmText(l.rssi)],
+    ["Place", (placeOf(d) ? `📍 ${esc(placeOf(d))}` : canPlace() ? `<span class="help">not set</span>` : "") + placeBtn(d)],
     ["Signal, last 24 h", q && q.typical != null && `usually ${Math.round(q.typical)} dBm, lowest ${Math.round(q.low)} dBm${q.reason ? ` (${esc(q.reason)})` : ""}`],
     ["First seen", d.first_seen && esc(ago(d.first_seen))],
     ["Clues", (d.clues || []).map(esc).join("<br>")],
@@ -3168,6 +3172,126 @@ function alertsDemoData(x) {
   };
 }
 
+// ---------------------------------------------------------------- places: where each device is
+// "Laundry room", "Garage": typed once, then picked from a list. Kept on the lanpulse machine (settings
+// "device_places", by MAC) and shown on device rows, the Devices page, device details and the walk test's
+// Places, next to that spot's latest walk-test result. No sign-in: a place is only a label.
+const canPlace = () => !!SESSION && !KIOSK;
+const placeMap = () => LAST_SNAP?.extras?.device_places || {};
+const placeOf = (d) => (d?.mac ? placeMap()[d.mac.toUpperCase()] || "" : "");
+function knownPlaces() {
+  const seen = new Map();
+  const add = (p) => { if (p && !seen.has(p.toLowerCase())) seen.set(p.toLowerCase(), p); };
+  Object.values(placeMap()).forEach(add);
+  (LAST_SNAP?.extras?.walk?.spots || []).forEach((s) => add(s.spot));
+  (WK.results || []).forEach((r) => add(r.spot));
+  WK.demo.forEach((r) => add(r.spot));
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+const canonPlace = (p) => knownPlaces().find((k) => k.toLowerCase() === p.toLowerCase()) || p;
+const placeTag = (d) => { const p = placeOf(d); return p ? `<span class="place" title="Where it is">📍 ${esc(p)}</span>` : ""; };
+const placeBtn = (d) => (canPlace() && d.mac && !d.this_box
+  ? ` <button type="button" class="rn-btn pl-btn${placeOf(d) ? " set" : ""}" data-place="${esc(d.mac.toUpperCase())}" title="${placeOf(d) ? `In ${esc(placeOf(d))}: change` : "Where is it? Give it a place"}" aria-label="Set place">📍</button>` : "");
+async function setPlace(mac, place) {
+  place = place.replace(/\s+/g, " ").trim().slice(0, 60);
+  if (place) place = canonPlace(place);
+  const m = { ...placeMap() };
+  if (place) m[mac] = place; else delete m[mac];
+  if (LAST_SNAP) LAST_SNAP.extras.device_places = m;       // show it straight away
+  const [r, j] = await api("api/device/place", { method: "POST", body: JSON.stringify({ mac, place }) });
+  if (!r.ok) throw new Error(j.error || `error ${r.status}`);
+  if (LAST_SNAP) render(LAST_SNAP);
+  setTimeout(refresh, 1500);
+}
+let PLACE_MAC = null;
+function openPlace(mac) {
+  const d = mergedDevices(LAST_SNAP?.extras || {}).find((x) => (x.mac || "").toUpperCase() === mac) || { mac };
+  PLACE_MAC = mac;
+  const cur = placeOf(d);
+  $("#pl-info").innerHTML = `${devLabel(d)} <span class="mono">${esc(d.ip || "")}</span>${cur ? ` · now in <b>${esc(cur)}</b>` : ""}`;
+  const places = knownPlaces();
+  $("#pl-chips").innerHTML = places.length ? places.map((p) => `<button type="button" class="chip${p === cur ? " on" : ""}" data-plpick="${esc(p)}">${esc(p)}</button>`).join("")
+    : `<p class="help">No places yet: type the first one below.</p>`;
+  $("#pl-new").value = "";
+  $("#pl-result").hidden = true;
+  $("#place-dialog").showModal();
+  if (!places.length) $("#pl-new").focus();
+}
+async function savePlace(place) {
+  try {
+    await setPlace(PLACE_MAC, place);
+    $("#place-dialog").close();
+  } catch (err) {
+    const out = $("#pl-result");
+    out.textContent = String(err.message || err);
+    out.className = "result bad";
+    out.hidden = false;
+  }
+}
+$("#place-form").addEventListener("submit", (e) => { e.preventDefault(); const p = $("#pl-new").value.trim(); if (p) savePlace(p); });
+$("#pl-clear").addEventListener("click", () => savePlace(""));
+let PICK_PLACE = null;
+function drawPick() {
+  const q = $("#pk-q").value.trim().toLowerCase();
+  const devs = mergedDevices(LAST_SNAP?.extras || {}).filter((d) => d.mac && !d.this_box)
+    .filter((d) => !q || `${sideHay(d)} ${placeOf(d).toLowerCase()}`.includes(q))
+    .sort((a, b) => ((placeOf(b) === PICK_PLACE) - (placeOf(a) === PICK_PLACE)) || ((b.online ? 1 : 0) - (a.online ? 1 : 0)) || (ipNum(a.ip) - ipNum(b.ip)));
+  $("#pk-list").innerHTML = devs.slice(0, 150).map((d) => {
+    const here = placeOf(d) === PICK_PLACE, other = !here && placeOf(d);
+    return `<li><button type="button" class="pk-dev${here ? " here" : ""}" data-pkmac="${esc(d.mac.toUpperCase())}" aria-pressed="${here}">
+      <span class="pk-tick">${here ? "✓" : ""}</span><span class="pk-main">${devLabel(d)}<span class="pk-sub">${[esc(d.ip || ""), esc(d.vendor || ""), d.online ? (d.link?.rssi != null ? `${Math.round(d.link.rssi)} dBm` : "online") : "offline",
+        other ? `now in ${esc(other)}` : ""].filter(Boolean).join(" · ")}</span></span></button></li>`;
+  }).join("") || `<li class="help">No device matches.</li>`;
+}
+function openPick(place) {
+  PICK_PLACE = place;
+  $("#pk-title").textContent = `Devices in ${place}`;
+  $("#pk-q").value = "";
+  drawPick();
+  $("#pick-dialog").showModal();
+}
+$("#pk-q").addEventListener("input", drawPick);
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-place], [data-plpick], [data-pick], [data-pkmac], [data-unplace]");
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (b.dataset.place) openPlace(b.dataset.place);
+  else if (b.dataset.plpick) savePlace(b.dataset.plpick);
+  else if (b.dataset.pick) openPick(b.dataset.pick);
+  else if (b.dataset.unplace) { try { await setPlace(b.dataset.unplace, ""); } catch (err) { b.title = String(err.message || err); } }
+  else if (b.dataset.pkmac) {
+    const mac = b.dataset.pkmac, here = b.getAttribute("aria-pressed") === "true";
+    try { await setPlace(mac, here ? "" : PICK_PLACE); drawPick(); } catch (err) { b.title = String(err.message || err); }
+  }
+}, true);
+
+// Places on the walk test page: each place's latest test next to the devices that live there.
+function wkPlaces(results) {
+  const devs = LAST_SNAP ? mergedDevices(LAST_SNAP.extras || {}) : [];
+  const places = knownPlaces();
+  if (!places.length) return "";
+  const by = new Map(), latest = new Map();
+  for (const d of devs) { const p = placeOf(d).toLowerCase(); if (p) by.set(p, [...(by.get(p) || []), d]); }
+  for (const r of [...results].sort((a, b) => a.t - b.t)) latest.set((r.spot || "").toLowerCase(), r);
+  const mbps = (v) => (v == null ? "?" : `${v >= 100 ? Math.round(v) : v} Mbps`);
+  const cards = places.map((p) => {
+    const r = latest.get(p.toLowerCase()), ds = by.get(p.toLowerCase()) || [], v = r && wkVerdict(r);
+    return `<div class="pl-card"><div class="pl-head"><b>📍 ${esc(p)}</b>
+        ${r ? `<span class="wk-v ${v[0]}">${v[1]}</span><span class="help">${mbps(r.down_mbps)} down · ${mbps(r.up_mbps)} up · ${esc(ago(new Date(r.t * 1000).toISOString()))}</span>`
+          : `<span class="help">not walk-tested yet</span>`}</div>
+      <ul class="pl-devs">${ds.map((d) => `<li><span class="sdot ${d.online ? "up" : ""}"></span><span class="pl-dn">${devLabel(d)}</span>
+        <span class="help">${d.online ? (d.link?.rssi != null ? `<span class="${d.link.rssi < WEAK_RSSI ? "weak" : ""}">${Math.round(d.link.rssi)} dBm</span>${d.link.node ? ` to ${esc(d.link.node)}` : ""}` : d.link?.type === "wired" ? "cable" : "online") : "offline"}</span>
+        ${canPlace() ? `<button type="button" class="ghost small" data-unplace="${esc(d.mac.toUpperCase())}" title="Not in ${esc(p)}" aria-label="Take out of ${esc(p)}">×</button>` : ""}</li>`).join("")
+        || `<li class="help">No devices here yet.</li>`}</ul>
+      ${canPlace() ? `<button type="button" class="ghost small" data-pick="${esc(p)}">+ Add a device here</button>` : ""}</div>`;
+  }).join("");
+  return `<h3 class="as-h">Places</h3>
+    <p class="help">What lives where, with each place's latest walk test. Signal is the router's reading for that device now.
+      ${canPlace() ? "Use <b>+ Add a device here</b>, or 📍 next to any device on the dashboard." : ""}</p>
+    <div class="pl-grid">${cards}</div>`;
+}
+
 // ---------------------------------------------------------------- walk test (?view=walk)
 // Carry a phone or laptop around and test at each spot: latency, download and upload between this device
 // and the lanpulse machine (wired, 1 Gbps), plus the signal the router reports for this device. It measures
@@ -3289,7 +3413,8 @@ async function wkRun(spot) {
     }
     const v = wkVerdict(res);
     wkProgress(`<b>${esc(spot)}:</b> download ${res.down_mbps != null ? mbps(res.down_mbps) : "?"}, upload ${res.up_mbps != null ? mbps(res.up_mbps) : "?"},
-      latency ${res.ping_ms} ms${res.rssi != null ? `, signal ${res.rssi} dBm${res.signal_old ? " (an earlier reading: the router didn't report a new one in time)" : ""}` : ""} · <span class="wk-v ${v[0]}">${v[1]}</span>. Move to the next spot and test again.`);
+      latency ${res.ping_ms} ms${res.rssi != null ? `, signal ${res.rssi} dBm${res.signal_old ? " (an earlier reading: the router didn't report a new one in time)" : ""}` : ""} · <span class="wk-v ${v[0]}">${v[1]}</span>.
+      ${canPlace() ? `<button type="button" class="ghost small" data-pick="${esc(canonPlace(spot))}">+ Which devices are in ${esc(spot)}?</button>` : ""} Then move to the next spot and test again.`);
   } catch (err) {
     wkProgress(`<span class="weak">The test didn't finish: ${esc(err.message || err)}</span>`);
   } finally {
@@ -3305,8 +3430,8 @@ function wkDraw() {
     : `<p><b>This device:</b> ${me ? devLabel(me) : `<span class="mono">${esc(WK.ip || "…")}</span>`}${WK.ip ? ` <span class="help mono">${esc(WK.ip)}</span>` : ""}
        ${l ? ` · ${linkText(l)}` : ` · <span class="help">${LAST_SNAP?.extras?.clients ? "not in the router's list" : "connect the router (admin view) to see its signal"}</span>`}</p>
        ${l?.type === "wired" ? `<p class="warning">This device is on a cable: walk with a phone or a laptop on Wi-Fi instead.</p>` : ""}`;
-  const spots = [...new Set(rows.map((r) => r.spot))];
-  $("#wk-spots").innerHTML = spots.map((s) => `<option value="${esc(s)}">`).join("");
+  $("#wk-spots").innerHTML = knownPlaces().map((s) => `<option value="${esc(s)}">`).join("");
+  $("#wk-places").innerHTML = wkPlaces(rows);
   if (!rows.length) { $("#wk-results").innerHTML = `<p class="help">No results yet.</p>`; CSV = { name: "walk-test", head: [], rows: [] }; return; }
   const top = Math.max(1, ...rows.map((r) => r.down_mbps || 0));
   const bar = (v) => (v == null ? "" : `<span class="wk-bar"><i style="width:${Math.max(2, v * 100 / top).toFixed(0)}%"></i></span>`);
@@ -3354,9 +3479,11 @@ function viewWalk(x) {
         <button type="submit" id="wk-go">Test here</button>
       </form>
       <div id="wk-progress" class="wk-progress" hidden></div>
+      <div id="wk-places"></div>
+      <h3 class="as-h">Walk test results</h3>
       <div id="wk-results"></div>`;
     $("#v-csv")?.addEventListener("click", downloadCsv);
-    $("#wk-form").addEventListener("submit", (e) => { e.preventDefault(); const s = $("#wk-spot").value.trim(); if (s) wkRun(s); });
+    $("#wk-form").addEventListener("submit", (e) => { e.preventDefault(); const s = $("#wk-spot").value.replace(/\s+/g, " ").trim(); if (s) wkRun(canonPlace(s)); });
   }
   if (SESSION && !WK.asked) {                   // once the page knows it's on a lanpulse machine (SESSION loads separately)
     WK.asked = true;

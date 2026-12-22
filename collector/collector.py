@@ -936,6 +936,9 @@ def build_snapshot():
     walk = walk_summary()
     if walk:
         snap["extras"]["walk"] = walk
+    places = load_settings().get("device_places") or {}
+    if places:
+        snap["extras"]["device_places"] = places
     util = utilization_item(snap)
     if util:
         health = next((g for g in snap["groups"] if g["name"] == "Network health"), None)
@@ -1606,6 +1609,23 @@ class SettingsAPI(BaseHTTPRequestHandler):
                     _router_cache["t"] = 0
             WAKE.set()
             return self._send(200, {"ok": True, **wifi_live_status()})
+        if path == "/api/device/place":                      # where a device is ("Laundry room"); "" clears it.
+            # No sign-in: a place is only a label, and it is set from a phone while walking around.
+            mac = str(req.get("mac") or "").strip().upper()
+            place = " ".join(str(req.get("place") or "").split())[:60]
+            if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", mac):
+                return self._send(400, {"error": "That isn't a MAC address"})
+            s = load_settings()
+            places = s.setdefault("device_places", {})
+            if place:
+                if mac not in places and len(places) >= 1000:
+                    return self._send(400, {"error": "Too many devices have places"})
+                places[mac] = place
+            else:
+                places.pop(mac, None)
+            save_settings(s)
+            WAKE.set()
+            return self._send(200, {"ok": True, "mac": mac, "place": place})
         if path == "/api/walk/result":                       # walk test: keep one result
             ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or self.client_address[0]
             return self._send(200, {"ok": True, "results": walk_add(req, ip)})

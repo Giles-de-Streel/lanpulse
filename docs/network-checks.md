@@ -108,6 +108,15 @@ This measures the device's own Wi-Fi link, so a newer phone or laptop shows what
 not what the lanpulse machine's older adapter can. Results are kept for everyone in `config/walk.json` (last 500);
 removing them needs the administrator sign-in. Nothing to install.
 
+**Places**: say where each device is ("Laundry room", "Garage"). 📍 next to a device's name (main page device
+list, Devices page, device details on the network diagram) opens *Where is it?*: tap a place you already have,
+or type a new one. On the walk test page (now *Places and Wi-Fi walk test*, button **Places & walk test** on
+the main page once there are any, wall screen included) each place has a card with its latest walk test and the
+devices there, with their signal now; **+ Add a device here** opens a searchable list to tap devices in or out,
+and every finished test offers *Which devices are in …?*. Walk-test spots and device places share one list
+(matched ignoring capitals). Places are kept in settings `device_places`; anyone on the network can set them
+(they're only labels). The Devices page has a sortable Place column, and search finds devices by place.
+
 **Scans from a Windows laptop**: the lanpulse machine's own adapter hears 2.4 and 5 GHz only. On the Wi-Fi
 airspace page, *Scan from a Windows laptop* gives a one-line PowerShell command
 (`irm http://<lanpulse>:8080/api/helper/wifi-scan.ps1 | iex`) that asks the laptop's adapter to scan
