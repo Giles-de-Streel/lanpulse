@@ -263,10 +263,10 @@ function renderQuick(items, x) {
       <b>Walk test</b><span>Wi-Fi speed spot by spot</span><i aria-hidden="true">↗</i></a>`);
   }
   const plans = x.floorplans?.plans || [];
-  if (plans.length) {
-    const n = Object.keys(x.floorplans.pins || {}).length;
+  if (plans.length || !KIOSK) {
+    const n = Object.keys(x.floorplans?.pins || {}).length;
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("floorplan")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
-      <b>Floor plan</b><span>${plans.length} picture${plans.length === 1 ? "" : "s"} · ${n} pin${n === 1 ? "" : "s"}</span><i aria-hidden="true">↗</i></a>`);
+      <b>Floor plan</b><span>${plans.length ? `${plans.length} picture${plans.length === 1 ? "" : "s"} · ${n} pin${n === 1 ? "" : "s"}` : "add a picture of the building, pin places on it"}</span><i aria-hidden="true">↗</i></a>`);
   }
   if (x.netcheck || x.clients || x.devices || x.speed || x.uplink) {
     const on = (x.devices || x.clients) ? mergedDevices(x).filter((d) => d.online).length : 0;
@@ -3669,7 +3669,9 @@ function fpDraw() {
   const editing = canPlace() && FP.edit;
   $("#fp-tabs").innerHTML = plans.length ? `${plans.map((p) => `<button type="button" class="chip${p.id === FP.plan ? " on" : ""}" data-fpplan="${esc(p.id)}">${esc(p.name)}</button>`).join("")}
     ${canPlace() ? `<button type="button" class="ghost small" id="fp-edit" aria-pressed="${FP.edit}">${FP.edit ? "Done arranging" : "Arrange pins"}</button>` : ""}` : "";
-  if (!$("#fp-addwrap").innerHTML || !plans.length !== $("#fp-addwrap").dataset.first) {
+  // built once (and again only when the first plan arrives or the last goes): a refresh must never replace the
+  // file picker while someone is choosing a photo, or the chosen picture goes nowhere
+  if (!$("#fp-addwrap").innerHTML || String(!plans.length) !== $("#fp-addwrap").dataset.first) {
     $("#fp-addwrap").innerHTML = fpAddForm(!plans.length);
     $("#fp-addwrap").dataset.first = String(!plans.length);
   }
