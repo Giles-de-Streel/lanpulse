@@ -900,3 +900,14 @@ button.linkbtn:disabled { opacity: .5; cursor: default; }
 .fp-file { cursor: pointer; }
 .fp-ren { display: inline-flex; gap: .3rem; }
 .fp-dot.sq { border-radius: 3px; }
+
+/* floor plan: ways to add one, and the room sketcher */
+.fp-ways { margin: .2rem 0 .6rem; padding-left: 1.2rem; }
+.fp-ways-btns { margin: .5rem 0; }
+.fp-ways-btns button { font-size: 1rem; padding: .55rem 1rem; }
+.fp-sketch { margin: .8rem 0; }
+.fp-sketch h3 { margin: 0 0 .3rem; }
+#sk-canvas { display: block; width: 100%; max-width: 75rem; height: auto; aspect-ratio: 3 / 2; border: 1px solid var(--line); border-radius: 8px;
+  touch-action: none; cursor: crosshair; background: #fff; margin: .4rem 0 .6rem; }
+.fp-sketch .fp-addrow { margin: .4rem 0; }
+.fp-sketch .spacer { flex: 1; }

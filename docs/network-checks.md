@@ -125,7 +125,10 @@ id), so taking it to another site starts with empty lists and coming back brings
 **Floor plan** (`?view=floorplan`; **Floor plan** button on the main page once there is one, wall screen
 included): add a picture of the building per floor or area (a phone photo of the fire-exit plan, a drawing, a
 map screenshot for outside; big photos are shrunk to 2400 px in the browser first; PNG, JPEG, WebP or GIF, checked
-by content, up to 8 pictures, administrator sign-in). **Arrange pins**: pick a place or a router / mesh node
+by content, up to 8 pictures, administrator sign-in). No plan to hand: **✏️ Sketch the rooms** draws one
+in the page (drag a box per room, snapped to a grid, tap to name or remove, street side written along the
+bottom; each named room becomes a pinned place when saved), or **📷 Take a photo** opens the phone camera
+for a paper sketch or the fire-exit plan on a wall. **Arrange pins**: pick a place or a router / mesh node
 (from the router login), tap the picture where it is, drag pins to move them. Pins are coloured by the worst
 of the place's walk test, the best 2.4 GHz signal a laptop heard there and its devices' signal now (nodes: online,
 wired or Wi-Fi backhaul strength); grey means nothing measured yet. Tap a pin for its place card, or for a node,
