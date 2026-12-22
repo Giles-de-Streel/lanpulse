@@ -97,10 +97,13 @@ they open in place with a Back button and return by themselves after 5 minutes.
   15 minutes, so a camera can be tried in a few spots (give each about 5 minutes). Routers report signal
   strength (RSSI) only, not channel state information (CSI), so this measures the link, not movement.
 
-**Wi-Fi walk test** (`?view=walk`, linked from the Wi-Fi signal and Tools pages): open it on a phone or laptop,
+**Wi-Fi walk test** (`?view=walk`; the main page has a **Walk test** button, **Walk test results** once there are some, also on the wall screen): open it on a phone or laptop,
 carry it to each spot, name the spot and press **Test here**. About 15 seconds: latency (12 tiny requests, median
 and jitter), download and upload (two streams, 5 s each) between that device and the lanpulse machine, plus the
-router's signal reading for that device (the page turns on the minute-by-minute router readings while open).
+router's signal reading for that device. Each test asks the router for a fresh reading as it starts and waits
+for it (up to 75 s) before saving, so a spot never gets the previous spot's reading; if none comes, the result
+says "earlier reading" and the signal isn't counted. Rating: good = 100 Mbps or more and −67 dBm or better,
+poor = under 25 Mbps or below −75 dBm; latency only counts above 150 ms, since phones add 20–40 ms to save power.
 This measures the device's own Wi-Fi link, so a newer phone or laptop shows what the Wi-Fi can do at that spot,
 not what the lanpulse machine's older adapter can. Results are kept for everyone in `config/walk.json` (last 500);
 removing them needs the administrator sign-in. Nothing to install.

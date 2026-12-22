@@ -933,6 +933,9 @@ def build_snapshot():
         attach_airspace_reports(snap)
     except Exception as e:
         log(f"airspace reports: {e}")
+    walk = walk_summary()
+    if walk:
+        snap["extras"]["walk"] = walk
     util = utilization_item(snap)
     if util:
         health = next((g for g in snap["groups"] if g["name"] == "Network health"), None)
@@ -1599,7 +1602,8 @@ class SettingsAPI(BaseHTTPRequestHandler):
                 _wifi_live["until"] = 0
             else:
                 _wifi_live["until"] = time.time() + WIFI_LIVE_MINUTES * 60
-                _router_cache["t"] = 0                       # ask the router now, not at the next 5-minute mark
+                if time.time() - _router_cache["t"] > 15:    # ask the router now (not more than every 15 s)
+                    _router_cache["t"] = 0
             WAKE.set()
             return self._send(200, {"ok": True, **wifi_live_status()})
         if path == "/api/walk/result":                       # walk test: keep one result
@@ -1758,10 +1762,23 @@ def walk_add(req, ip):
            "down_mbps": _clamp(req.get("down_mbps"), 0, 100000), "up_mbps": _clamp(req.get("up_mbps"), 0, 100000),
            "ping_ms": _clamp(req.get("ping_ms"), 0, 60000), "jitter_ms": _clamp(req.get("jitter_ms"), 0, 60000),
            "rssi": _clamp(req.get("rssi"), -120, 0, 0), "band": txt("band", 8), "node": txt("node", 60),
-           "link": txt("link", 12)}
+           "link": txt("link", 12), "signal_old": bool(req.get("signal_old"))}
     rows = (walk_results() + [row])[-WALK_KEEP:]
     _write_private(WALK_FILE, rows)
     return rows
+
+
+def walk_summary():
+    """extras.walk for the dashboard button: the latest result for each spot (most recent first, up to 30)."""
+    rows = walk_results()
+    if not rows:
+        return None
+    latest = {}
+    for r in rows:
+        latest[r.get("spot")] = r
+    spots = sorted(latest.values(), key=lambda r: r.get("t") or 0, reverse=True)[:30]
+    keep = ("spot", "t", "down_mbps", "up_mbps", "ping_ms", "rssi", "signal_old")
+    return {"count": len(rows), "last_t": rows[-1].get("t"), "spots": [{k: r.get(k) for k in keep} for r in spots]}
 
 
 def _freq_band(f):
