@@ -249,6 +249,9 @@ function renderQuick(items, x) {
   // hands-on tests run from the lanpulse machine (anyone on the local network)
   el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("tools")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
     <b>Tools</b><span>ping, traceroute, DNS, ARP</span><i aria-hidden="true">↗</i></a>`);
+  // Wi-Fi walk test: meant for a phone or laptop carried around, so not on the wall screen
+  if (!KIOSK) el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("walk")}" target="_blank" rel="noopener">
+    <b>Walk test</b><span>Wi-Fi speed spot by spot</span><i aria-hidden="true">↗</i></a>`);
   if (x.netcheck || x.clients || x.devices || x.speed || x.uplink) {
     const on = (x.devices || x.clients) ? mergedDevices(x).filter((d) => d.online).length : 0;
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("details")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
@@ -1261,6 +1264,7 @@ function renderAdminPanel() {
           ${tool(20211, "NetAlertX", "Every device on the network, names, new-device alerts")}
           ${tool(8765, "Speedtest Tracker", "Internet speed history and test schedule")}
           <a class="toolcard" href="./?view=tools${FROM_KIOSK ? "&from=kiosk" : ""}"${FROM_KIOSK ? "" : ` target="_blank" rel="noopener"`}><b>Network tools</b><span>Ping, traceroute, DNS lookups (nslookup, dig), ARP table, port check, Wake-on-LAN, run from the lanpulse machine</span></a>
+          <a class="toolcard" href="./?view=walk${FROM_KIOSK ? "&from=kiosk" : ""}"${FROM_KIOSK ? "" : ` target="_blank" rel="noopener"`}><b>Wi-Fi walk test</b><span>Carry a phone or laptop around and test speed and signal at each spot</span></a>
           <a id="ap-repo" class="toolcard" href="${REPO_URL}" target="_blank" rel="noopener" data-popup="lanpulse-repo"><b>lanpulse on GitHub</b><span>Source code, setup guide and updates.</span></a>
         </div>
       </div>
