@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" font-family="sans-serif">
+  <!-- Invented example building for the lanpulse demo, drawn like the page's "Sketch the rooms" -->
+  <rect width="1200" height="800" fill="#fff"/>
+  <defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#eef1f5"/></pattern>
+    <pattern id="G" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="url(#g)"/><path d="M100 0H0V100" fill="none" stroke="#dde3ea"/></pattern></defs>
+  <rect width="1200" height="800" fill="url(#G)"/>
+  <g fill="rgba(30,58,138,.04)" stroke="#333" stroke-width="5">
+    <rect x="160" y="140" width="440" height="280"/><rect x="600" y="140" width="220" height="180"/><rect x="820" y="140" width="220" height="180"/>
+    <rect x="600" y="320" width="440" height="100"/><rect x="160" y="420" width="300" height="180"/><rect x="460" y="420" width="290" height="180"/>
+    <rect x="750" y="420" width="290" height="180"/>
+  </g>
+  <rect x="160" y="660" width="880" height="120" fill="none" stroke="#9aa3ad" stroke-width="3" stroke-dasharray="14 10"/>
+  <rect x="20" y="300" width="110" height="300" fill="none" stroke="#9aa3ad" stroke-width="3" stroke-dasharray="14 10"/>
+  <g fill="#444" font-size="28" text-anchor="middle" dominant-baseline="middle">
+    <text x="380" y="280">Hall</text><text x="710" y="230">Office</text><text x="930" y="230">Kitchen</text><text x="820" y="370">Lounge</text>
+    <text x="310" y="510">Classroom 1</text><text x="605" y="510">Classroom 2</text><text x="895" y="510">Classroom 3</text>
+    <text x="600" y="745" fill="#6b7480">Parking lot</text><text x="75" y="450" fill="#6b7480" font-size="22">Garden</text>
+  </g>
+  <path d="M352 140v-22h56v22" fill="none" stroke="#333" stroke-width="4"/>
+  <text x="600" y="40" fill="#1e3a8a" font-size="26" font-weight="bold" text-anchor="middle">▲ Main Street (front door) ▲</text>
+</svg>
