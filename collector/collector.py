@@ -929,6 +929,10 @@ def build_snapshot():
         snap["site"]["description"] = SITE_DESC
     apply_names(snap)
     attach_links(snap)
+    try:
+        attach_airspace_reports(snap)
+    except Exception as e:
+        log(f"airspace reports: {e}")
     util = utilization_item(snap)
     if util:
         health = next((g for g in snap["groups"] if g["name"] == "Network health"), None)
@@ -1344,6 +1348,41 @@ class SettingsAPI(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/api/session":
             return self._send(200, self._session_info())
+        if path == "/api/walk/ping":                 # walk test: latency (tiny answer)
+            return self._send(200, {"t": time.time()})
+        if path == "/api/walk/down":                 # walk test: download speed (MB of incompressible data)
+            q = urllib.parse.parse_qs(self.path.partition("?")[2])
+            try:
+                mb = max(1, min(WALK_MAX_MB, int((q.get("mb") or ["50"])[0])))
+            except ValueError:
+                mb = 50
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Encoding", "identity")       # the web server must not try to compress it
+            self.send_header("Content-Length", str(mb << 20))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                for _ in range(mb):
+                    self.wfile.write(_WALK_BUF)
+            except (BrokenPipeError, ConnectionResetError):
+                pass                                 # the page stops reading after a few seconds: expected
+            return
+        if path == "/api/walk":                      # walk test results so far
+            return self._send(200, {"results": walk_results()})
+        if path == "/api/helper/wifi-scan.ps1":      # the Windows laptop scan helper, with this machine's address in it
+            try:
+                body = helper_script(self.headers.get("X-Forwarded-Host") or self.headers.get("Host"),
+                                     (self.headers.get("X-Forwarded-Proto") or "http").lower()).encode("utf-8")
+            except OSError:
+                return self._send(404, {"error": "helper not installed"})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="lanpulse-wifi-scan.ps1"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/api/whoami":                    # the viewing device's address, so the page can name it from the device list
             ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or self.client_address[0]
             return self._send(200, {"ip": ip})
@@ -1373,6 +1412,34 @@ class SettingsAPI(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path == "/api/walk/up":                   # walk test: upload speed; the data is read and thrown away
+            try:
+                n = min(int(self.headers.get("Content-Length") or 0), 64 << 20)
+            except ValueError:
+                n = 0
+            got = 0
+            while got < n:
+                chunk = self.rfile.read(min(1 << 20, n - got))
+                if not chunk:
+                    break
+                got += len(chunk)
+            return self._send(200, {"bytes": got})
+        if path == "/api/airspace/report":           # a laptop's Wi-Fi scan (wifi-scan.ps1); up to 2 MB
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                req = json.loads(self.rfile.read(min(n, 2 << 20)) or b"{}") if n <= (2 << 20) else None
+            except ValueError:
+                req = None
+            if not isinstance(req, dict):
+                return self._send(400, {"error": "bad report"})
+            ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or self.client_address[0]
+            r = clean_report(req, ip)
+            if not r["networks"]:
+                return self._send(400, {"error": "The report has no access points in it"})
+            _write_private(os.path.join(REPORTS_DIR, f"{r['id']}.json"), r)
+            log(f"airspace report from {r['host']}: {len(r['networks'])} access points")
+            WAKE.set()
+            return self._send(200, {"ok": True, "networks": len(r["networks"])})
         req = self._body()
         if req is None:
             return self._send(400, {"error": "bad request"})
@@ -1535,6 +1602,25 @@ class SettingsAPI(BaseHTTPRequestHandler):
                 _router_cache["t"] = 0                       # ask the router now, not at the next 5-minute mark
             WAKE.set()
             return self._send(200, {"ok": True, **wifi_live_status()})
+        if path == "/api/walk/result":                       # walk test: keep one result
+            ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or self.client_address[0]
+            return self._send(200, {"ok": True, "results": walk_add(req, ip)})
+        if path == "/api/walk/delete":                       # walk test: remove one result or all (signed in)
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first"})
+            rows = [] if req.get("all") else [r for r in walk_results() if r.get("id") != req.get("id")]
+            _write_private(WALK_FILE, rows)
+            return self._send(200, {"ok": True, "results": rows})
+        if path == "/api/airspace/report/delete":            # forget a laptop's scan (signed in)
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first"})
+            rid = re.sub(r"[^a-z0-9._-]", "", str(req.get("id") or "").lower())
+            try:
+                os.remove(os.path.join(REPORTS_DIR, f"{rid}.json"))
+            except OSError:
+                pass
+            WAKE.set()
+            return self._send(200, {"ok": True})
         if path == "/api/presence":                          # "Which one is it?": who is connected right now
             res = tools_call({"op": "presence"})
             return self._send(200 if "error" not in res else (503 if res.get("missing") else 400), res)
@@ -1624,6 +1710,145 @@ def os_update_status():
 
 
 _identify_asked = {}          # mac -> when "Identify now" was last asked (one request a minute per device)
+
+# ------------------------------------------------------------------- walk test + laptop Wi-Fi scans
+# Walk test (?view=walk): a phone or laptop measures its own connection to the lanpulse machine (latency,
+# download, upload) from where it stands; results are kept in config/walk.json for everyone to see.
+# Laptop scans: box/helpers/wifi-scan.ps1 on a Windows laptop sends what its (newer) Wi-Fi adapter hears;
+# kept per computer in config/airspace-reports/, shown on the Wi-Fi airspace page under "Heard by".
+WALK_FILE = os.path.join(CONFIG_DIR, "walk.json")
+WALK_KEEP = 500
+WALK_MAX_MB = 200
+_WALK_BUF = os.urandom(1 << 20)           # incompressible test data, sent over and over
+REPORTS_DIR = os.path.join(CONFIG_DIR, "airspace-reports")
+REPORT_DAYS = 14                          # older laptop scans are dropped from the page
+HELPER_PS1 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wifi-scan.ps1")
+
+
+def _write_private(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def walk_results():
+    try:
+        rows = json.load(open(WALK_FILE))
+        return rows if isinstance(rows, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _num(v, lo, hi, nd=1):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return round(min(hi, max(lo, v)), nd) if v == v else None
+
+
+def walk_add(req, ip):
+    """Store one walk-test result (numbers only, short texts) and return the list."""
+    txt = lambda k, n: " ".join(str(req.get(k) or "").split())[:n] or None
+    row = {"id": secrets.token_hex(6), "t": int(time.time()), "ip": ip,
+           "spot": txt("spot", 60) or "(no name)", "device": txt("device", 60),
+           "down_mbps": _num(req.get("down_mbps"), 0, 100000), "up_mbps": _num(req.get("up_mbps"), 0, 100000),
+           "ping_ms": _num(req.get("ping_ms"), 0, 60000), "jitter_ms": _num(req.get("jitter_ms"), 0, 60000),
+           "rssi": _num(req.get("rssi"), -120, 0, 0), "band": txt("band", 8), "node": txt("node", 60),
+           "link": txt("link", 12)}
+    rows = (walk_results() + [row])[-WALK_KEEP:]
+    _write_private(WALK_FILE, rows)
+    return rows
+
+
+def _freq_band(f):
+    if f < 3000:
+        return "2.4", int(round((f - 2407) / 5)) if f != 2484 else 14
+    if f < 5925:
+        return "5", int(round((f - 5000) / 5))
+    return "6", int(round((f - 5950) / 5))
+
+
+def clean_report(req, ip):
+    """A laptop's scan, checked field by field (it comes from any computer on the local network)."""
+    host = re.sub(r"[^A-Za-z0-9._-]", "", str(req.get("host") or ""))[:40] or ip.replace(":", "-")
+    mac = re.compile(r"([0-9a-f]{2}:){5}[0-9a-f]{2}")
+    txt = lambda v, n: " ".join(str(v or "").split())[:n] or None
+    nets, seen = [], set()
+    for n in (req.get("networks") or [])[:600]:
+        if not isinstance(n, dict):
+            continue
+        bssid = str(n.get("bssid") or "").lower()
+        f = _num(n.get("freq_mhz"), 0, 8000)
+        if not mac.fullmatch(bssid) or bssid in seen or not f or not 2400 <= f <= 7200:
+            continue
+        seen.add(bssid)
+        band, chan = _freq_band(f)
+        sec = txt(n.get("security"), 20) or "?"
+        nets.append({"bssid": bssid, "ssid": txt(n.get("ssid"), 32), "band": band, "channel": chan,
+                     "signal_dbm": _num(n.get("signal_dbm"), -120, 0, 0), "secure": sec != "Open", "security": sec,
+                     "width_mhz": int(_num(n.get("width_mhz"), 20, 320, 0) or 0) or None,
+                     "utilisation_pct": _num(n.get("utilisation_pct"), 0, 100, 0),
+                     "stations": int(_num(n.get("stations"), 0, 9999, 0) or 0) if n.get("stations") is not None else None,
+                     "phy": txt(n.get("phy"), 24)})
+    c = req.get("connected") if isinstance(req.get("connected"), dict) else None
+    conn = None
+    if c and mac.fullmatch(str(c.get("bssid") or "").lower()):
+        f = _num(c.get("freq_mhz"), 0, 8000)
+        conn = {"ssid": txt(c.get("ssid"), 32), "bssid": str(c["bssid"]).lower(), "phy": txt(c.get("phy"), 24),
+                "band": _freq_band(f)[0] if f and f >= 2400 else None, "channel": _freq_band(f)[1] if f and f >= 2400 else None,
+                "signal_dbm": _num(c.get("signal_dbm"), -120, 0, 0), "rx_mbps": _num(c.get("rx_mbps"), 0, 100000, 0),
+                "tx_mbps": _num(c.get("tx_mbps"), 0, 100000, 0)}
+    return {"id": host.lower(), "host": host, "ip": ip, "adapter": txt(req.get("adapter"), 80), "os": txt(req.get("os"), 60),
+            "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+            "connected": conn, "networks": nets}
+
+
+def attach_airspace_reports(snap):
+    """extras.airspace_reports: each laptop's latest scan, worked out like the lanpulse machine's own
+    (your networks starred, channels and congestion, network names), plus which access points only it heard."""
+    try:
+        files = [f for f in os.listdir(REPORTS_DIR) if f.endswith(".json")]
+    except OSError:
+        return
+    box = snap["extras"].get("airspace") or {}
+    own_ssids = set(box.get("own_ssids") or [])
+    box_bssids = {n.get("bssid") for n in box.get("networks") or []}
+    own_box = [n["bssid"] for n in box.get("networks") or [] if n.get("own") and n.get("bssid")]
+    tails, heads = {b[-5:] for b in own_box}, {b[:14] for b in own_box}
+    import netcheck as _nc                    # same folder: the lanpulse machine's own airspace maths
+    out, cut = [], time.time() - REPORT_DAYS * 86400
+    for f in files:
+        try:
+            r = json.load(open(os.path.join(REPORTS_DIR, f)))
+            if datetime.datetime.fromisoformat(r["generated"]).timestamp() < cut:
+                continue
+            nets = r.get("networks") or []
+            for n in nets:
+                n["own"] = bool(n.get("ssid") and n["ssid"] in own_ssids) or n["bssid"][-5:] in tails or n["bssid"][:14] in heads
+                n["only_here"] = bool(box_bssids) and n["bssid"] not in box_bssids
+            ssids, hidden = _nc.ssid_summary(nets)
+            out.append({**r, "networks": sorted(nets, key=lambda n: (not n["own"], float(n["band"]), -(n["signal_dbm"] or -100))),
+                        "channels": _nc.congestion(nets, {n["bssid"] for n in nets if n["own"]}),
+                        "ssids": ssids, "hidden_count": hidden, "own_ssids": sorted(own_ssids),
+                        "adapter_bands": sorted({n["band"] for n in nets}, key=float),
+                        "only_here": sum(1 for n in nets if n["only_here"])})
+        except Exception as e:
+            log(f"airspace report {f}: {e}")
+    if out:
+        snap["extras"]["airspace_reports"] = sorted(out, key=lambda r: r["generated"], reverse=True)
+
+
+def helper_script(host, proto):
+    """The Windows scan helper with this lanpulse machine's address filled in."""
+    if not re.fullmatch(r"[A-Za-z0-9.:\[\]-]{1,100}", host or ""):
+        host = ""
+    proto = proto if proto in ("http", "https") else "http"
+    text = open(HELPER_PS1, encoding="utf-8").read()
+    return text.replace("__LANPULSE_BOX__", f"{proto}://{host}" if host else "__LANPULSE_BOX__")
 
 
 def host_request(req, wait=45):

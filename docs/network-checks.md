@@ -97,6 +97,24 @@ they open in place with a Back button and return by themselves after 5 minutes.
   15 minutes, so a camera can be tried in a few spots (give each about 5 minutes). Routers report signal
   strength (RSSI) only, not channel state information (CSI), so this measures the link, not movement.
 
+**Wi-Fi walk test** (`?view=walk`, linked from the Wi-Fi signal and Tools pages): open it on a phone or laptop,
+carry it to each spot, name the spot and press **Test here**. About 15 seconds: latency (12 tiny requests, median
+and jitter), download and upload (two streams, 5 s each) between that device and the lanpulse machine, plus the
+router's signal reading for that device (the page turns on the minute-by-minute router readings while open).
+This measures the device's own Wi-Fi link, so a newer phone or laptop shows what the Wi-Fi can do at that spot,
+not what the lanpulse machine's older adapter can. Results are kept for everyone in `config/walk.json` (last 500);
+removing them needs the administrator sign-in. Nothing to install.
+
+**Scans from a Windows laptop**: the lanpulse machine's own adapter hears 2.4 and 5 GHz only. On the Wi-Fi
+airspace page, *Scan from a Windows laptop* gives a one-line PowerShell command
+(`irm http://<lanpulse>:8080/api/helper/wifi-scan.ps1 | iex`) that asks the laptop's adapter to scan
+(6 GHz, Wi-Fi 6/7, channel width, load and security from the beacons) and sends the result to the lanpulse
+machine. The page then has a **Heard by** switch, and marks access points the lanpulse machine doesn't hear.
+`-Every 30` repeats it from a per-user scheduled task, `-Remove` stops that, `-Show` only lists what it hears.
+Reports are kept per computer in `config/airspace-reports/` and shown for 14 days. No administrator rights
+needed; Windows 11 needs *Let desktop apps access your location* turned on. Phones can't do this: Apple and
+Android don't let web pages scan.
+
 **⬇ CSV** on the Devices, Wi-Fi signal and History pages downloads what is shown, after search, filter
 and sort, as a spreadsheet file. The button is hidden on the wall screen.
 

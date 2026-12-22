@@ -83,6 +83,12 @@ signed in with the administrator password (an HttpOnly session cookie).
 | `POST /api/device/name` | admin | name a device found on the network |
 | `POST /api/device/identify` | anyone on the LAN | "Identify now": queue `{mac}` in `config/identify-now.json` and start a netcheck run (once a minute per device) |
 | `POST /api/presence` | anyone on the LAN | "Which one is it?": one ARP sweep by the tools service, `{t, present: [{ip, mac}]}` (shared for 4 s) |
+| `GET /api/walk/ping`, `GET /api/walk/down?mb=N`, `POST /api/walk/up` | anyone on the LAN | walk test: latency, download (up to 200 MB of random data, not compressed), upload (read and thrown away, up to 64 MB a request) |
+| `GET /api/walk`, `POST /api/walk/result` | anyone on the LAN | walk test results, kept in `config/walk.json` (last 500) |
+| `POST /api/walk/delete` | admin | `{id}` or `{all: true}` |
+| `GET /api/helper/wifi-scan.ps1` | anyone on the LAN | the Windows laptop scan helper (`collector/wifi-scan.ps1`) with this machine's address filled in |
+| `POST /api/airspace/report` | anyone on the LAN | a laptop's scan (up to 2 MB), checked field by field, saved as `config/airspace-reports/<computer>.json`; shown as `extras.airspace_reports` |
+| `POST /api/airspace/report/delete` | admin | `{id}`: forget one laptop's scan |
 | `GET`/`POST /api/alerts` | admin | the Alerts page: on/off per watched device and check, new-device alerts, watch / stop watching |
 | `POST /api/alerts/test` | admin | send a test push to each ntfy topic |
 | `GET`/`POST /api/https` | admin | HTTPS on/off: reloads the web server with `box/caddy/http.caddy` or `https.caddy` through its admin socket (`caddy-ctl/admin.sock`), saves the choice as `caddy-ctl/https-on` |

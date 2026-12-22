@@ -1765,7 +1765,7 @@ async function openWifi() {
 }
 
 loadBoxSettings().then(() => {
-  if (VIEW === "tools" || VIEW === "alerts") { TOOLS.noBox = !SESSION; if (LAST_SNAP) renderView(LAST_SNAP); return; }
+  if (VIEW === "tools" || VIEW === "alerts" || VIEW === "walk") { TOOLS.noBox = !SESSION; if (LAST_SNAP) renderView(LAST_SNAP); return; }
   if (LAST_SNAP && canRename()) render(LAST_SNAP);   // adds the ✎ buttons
 });
 setInterval(loadBoxSettings, 60_000);
@@ -1805,7 +1805,7 @@ function renderView(snap) {
   const v = $("#view");
   v.hidden = false;
   const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "airspace" ? "Wi-Fi airspace" : VIEW === "details" ? "Details" : VIEW === "history" ? "History"
-    : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : VIEW === "diagram" ? "Network diagram" : "Devices on the network";
+    : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : VIEW === "diagram" ? "Network diagram" : VIEW === "walk" ? "Wi-Fi walk test" : "Devices on the network";
   document.title = `${title} · ${site.name || "lanpulse"}`;
   $("#site-name").textContent = title;
   $("#site-desc").textContent = site.name || "";
@@ -1813,6 +1813,7 @@ function renderView(snap) {
   $("#updated").dataset.t = snap.generated || "";
   if (VIEW === "tools") { viewTools(x); toolsKioskReturn(); return; }
   if (VIEW === "alerts") { viewAlerts(x); return; }
+  if (VIEW === "walk") { viewWalk(x); return; }
   if (VIEW === "diagram") { viewDiagram(snap); return; }
   if (VIEW === "details") { viewDetails(x); return; }
   if (!v.dataset.built) {
@@ -2213,7 +2214,8 @@ function viewWifi(x) {
   const liveOn = live?.until && live.until * 1000 > Date.now();
   const liveHtml = !live ? "" : liveOn
     ? `<p class="live-check"><b>Live placement check:</b> asking the router every minute until ${new Date(live.until * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}. Give each spot about 5 minutes. <button type="button" class="ghost" id="wifi-live" data-stop="1">Stop</button></p>`
-    : `<p class="live-check"><button type="button" class="ghost" id="wifi-live">Live placement check</button> <span class="help">Placing a camera or access point? This asks the router every minute for 15 minutes instead of every 5, so you can try a spot and see the result.</span></p>`;
+    : `<p class="live-check"><button type="button" class="ghost" id="wifi-live">Live placement check</button> <span class="help">Placing a camera or access point? This asks the router every minute for 15 minutes instead of every 5, so you can try a spot and see the result.</span>
+       <a class="button ghost" href="${esc(pageHref("walk"))}">Walk test</a> <span class="help">Test speed and signal spot by spot with a phone or laptop.</span></p>`;
   $("#v-summary").innerHTML = `
     <div class="rates"><span class="help">Connected now:</span> ${counts}${(() => { const n = wifi.filter((c) => c.online && c.link.rssi == null).length; return n ? ` <span class="help">${n} not reported</span>` : ""; })()}</div>
     <p class="help"><span class="sdot up"></span> ${wifi.filter((c) => c.online).length} of ${wifi.length} connected to the Wi-Fi now; they're listed first and are the only ones counted in the ratings. Greyed-out rows are offline and show the last signal the router heard.</p>
@@ -2336,10 +2338,64 @@ function airspaceChart(band, nets) {
       <line class="as-base" x1="${L}" x2="${W - R}" y1="${yb}" y2="${yb}"/>${xt}${marks}${labels}</svg></figure>`;
 }
 
+// Laptop scans (wifi-scan.ps1 on a Windows laptop, extras.airspace_reports): a newer adapter hears what the
+// lanpulse machine's can't (6 GHz, Wi-Fi 6/7 details). "Heard by" switches the whole page to one of them.
+function asSources(x, cur) {
+  const reps = x.airspace_reports || [];
+  if (!reps.length) return "";
+  const b = (id, label, sub) => `<button type="button" class="chip${cur === id ? " on" : ""}" data-asrc="${esc(id)}">${label}${sub ? ` <span>${sub}</span>` : ""}</button>`;
+  return `<div class="as-src"><span class="help">Heard by</span>
+    ${x.airspace ? b("box", "the lanpulse machine") : ""}${reps.map((r) => b(r.id, esc(r.host), esc(ago(r.generated)))).join("")}</div>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-asrc]");
+  if (!b) return;
+  viewState.asrc = b.dataset.asrc;
+  renderView(LAST_SNAP);
+});
+function asHelper(open) {
+  const host = SESSION ? location.host : "<lanpulse machine address>:8080", base = `${location.protocol}//${host}`;
+  const url = `${base}/api/helper/wifi-scan.ps1`;
+  const cmd = (extra) => `<div class="as-cmd"><code>${esc(extra ? `& ([scriptblock]::Create((irm ${url}))) ${extra}` : `irm ${url} | iex`)}</code>
+    <button type="button" class="ghost small" data-copy="${esc(extra ? `& ([scriptblock]::Create((irm ${url}))) ${extra}` : `irm ${url} | iex`)}">Copy</button></div>`;
+  return `<details class="as-helper"${open ? " open" : ""}><summary>Scan from a Windows laptop (hears 6 GHz and Wi-Fi 6/7 if its adapter can)</summary><div class="panel">
+    <p>The lanpulse machine's Wi-Fi adapter is older and can't hear everything. A Windows laptop with a newer adapter can scan
+      for it and send the result here; nothing is installed, and it only listens.</p>
+    <ol>
+      <li>On the laptop, on this network, open <b>PowerShell</b> (Start, type <i>PowerShell</i>).</li>
+      <li>Paste this and press Enter:${cmd("")}</li>
+      <li>The laptop shows up under <b>Heard by</b> on this page within a few seconds.</li>
+    </ol>
+    <p class="help">To scan every 30 minutes while you're signed in on the laptop (a scheduled task for you only):${cmd("-Every 30")}
+      Stop it with:${cmd("-Remove")} Just look without sending anything: ${cmd("-Show")}
+      ${SESSION ? `Or <a href="api/helper/wifi-scan.ps1">download the script</a> and run <code>powershell -ExecutionPolicy Bypass -File lanpulse-wifi-scan.ps1</code>.` : ""}
+      If Windows refuses the scan, turn on <i>Settings › Privacy &amp; security › Location › Let desktop apps access your location</i>.
+      Phones can't do this (Apple and Android don't let web pages or most apps scan); use the <a href="${esc(pageHref("walk"))}">walk test</a> instead.</p>
+  </div></details>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy]");
+  if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; }
+  catch { b.textContent = "Select and copy it"; }
+  setTimeout(() => { b.textContent = "Copy"; }, 2500);
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-asforget]");
+  if (!b) return;
+  if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Click again to forget it"; return; }
+  const [r, j] = await api("api/airspace/report/delete", { method: "POST", body: JSON.stringify({ id: b.dataset.asforget }) });
+  if (!r.ok) { b.textContent = j.error || "Couldn't"; return; }
+  viewState.asrc = "box";
+  setTimeout(refresh, 800);
+});
+
 function viewAirspace(x) {
-  const a = x.airspace;
+  const reps = x.airspace_reports || [];
+  const rep = reps.find((r) => r.id === viewState.asrc) || (!x.airspace ? reps[0] : null);
+  const a = rep || x.airspace;
   if (!a || !(a.networks || []).length) {
-    $("#v-summary").innerHTML = `<p class="warning">No Wi-Fi scan yet. The lanpulse machine needs a Wi-Fi adapter; it listens to the air every 10 minutes.</p>`;
+    $("#v-summary").innerHTML = `<p class="warning">No Wi-Fi scan yet. The lanpulse machine needs a Wi-Fi adapter; it listens to the air every 10 minutes.</p>${asHelper(true)}`;
     $("#v-table").innerHTML = "";
     return;
   }
@@ -2359,16 +2415,24 @@ function viewAirspace(x) {
   const ssidRows = (a.ssids || []).map((s) => `<tr><td>${s.own ? "★" : ""}</td><td>${esc(s.ssid)}</td><td>${s.access_points}</td><td>${esc(s.bands.map((b) => `${b} GHz`).join(", "))}</td>
     <td>${esc(s.channels.join("  "))}</td><td>${s.strongest_dbm != null ? `${Math.round(s.strongest_dbm)} dBm` : ""}</td><td>${s.security.map((t) => (/Open|old/.test(t) ? `<span class="weak">${esc(t)}</span>` : esc(t))).join(", ")}</td></tr>`).join("");
   const when = x.netcheck?.generated ? `Scanned ${esc(ago(x.netcheck.generated))}` : "Last scan";
-  $("#v-summary").innerHTML = `
+  const c = rep?.connected;
+  const by = rep
+    ? `Scanned ${esc(ago(rep.generated))} by <b>${esc(rep.host)}</b>'s Wi-Fi adapter (${esc(rep.adapter || "?")}), from wherever the laptop was then; heard ${esc((a.adapter_bands || []).join(" / "))} GHz.
+       ${c ? `It was connected to ${esc(c.ssid || "?")}${c.band ? ` on ${esc(c.band)} GHz channel ${c.channel}` : ""}${c.signal_dbm != null ? `, ${Math.round(c.signal_dbm)} dBm` : ""}${c.phy ? `, ${esc(c.phy)}` : ""}${c.rx_mbps ? `, ${c.rx_mbps} Mbps link` : ""}.` : ""}
+       ${rep.only_here ? `<b>${rep.only_here}</b> of these the lanpulse machine doesn't hear (marked below).` : ""}`
+    : `${when} by the lanpulse machine's own Wi-Fi adapter (${esc(a.interface || "?")}, hears ${esc((a.adapter_bands || []).join(" / "))} GHz), from where it sits; it scans every 10 minutes.`;
+  $("#v-summary").innerHTML = `${asSources(x, rep ? rep.id : "box")}
     <p><b>${all.length} access point${all.length === 1 ? "" : "s"} heard:</b> ${mine.length} yours, ${nb} neighbouring, ${(a.ssids || []).length} network name${(a.ssids || []).length === 1 ? "" : "s"}${a.hidden_count ? `, ${a.hidden_count} hidden` : ""}.</p>
-    <p class="help">${when} by the lanpulse machine's own Wi-Fi adapter (${esc(a.interface || "?")}, hears ${esc((a.adapter_bands || []).join(" / "))} GHz), from where it sits; it scans every 10 minutes.
-      ★ = your network${a.own_ssids?.length ? ` (${esc(a.own_ssids.join(", "))})` : ""}. On 2.4 GHz only channels 1, 6 and 11 don't overlap each other.</p>
+    <p class="help">${by}
+      ★ = your network${a.own_ssids?.length ? ` (${esc(a.own_ssids.join(", "))})` : ""}. On 2.4 GHz only channels 1, 6 and 11 don't overlap each other.
+      ${rep && SESSION?.signed_in ? `<button type="button" class="ghost small" data-asforget="${esc(rep.id)}">Forget this laptop's scan</button>` : ""}</p>
     ${msgs ? `<ul class="facts">${msgs}</ul>` : ""}
     ${rows.length ? `<div class="as-legend"><span><i class="own"></i>Yours</span><span><i class="nb"></i>Neighbours</span><span class="help">Each hump is one access point: as wide as the channels it uses, as tall as its signal here. Hover one for details.</span></div>
       <div class="as-charts">${bands.map((b) => airspaceChart(b, rows.filter((n) => n.band === b))).join("")}</div>` : ""}
     ${chanRows ? `<details${(a.channels || []).length > 6 ? " open" : ""}><summary>Channels (${(a.channels || []).filter((c) => bands.includes(c.band)).length} in use)</summary><div class="panel"><div class="scroll"><table><thead><tr><th>Band</th><th>Channel</th><th>Yours</th><th>Networks</th><th>Overlapping</th><th>Strongest</th><th>Airtime used</th><th>Congestion</th></tr></thead><tbody>${chanRows}</tbody></table></div>
       <p class="help">Airtime % is reported by some access points; otherwise congestion is estimated from the networks heard.</p></div></details>` : ""}
     ${ssidRows ? `<details><summary>Network names (${(a.ssids || []).length})</summary><div class="panel"><div class="scroll"><table><thead><tr><th></th><th>Name</th><th>Access points</th><th>Bands</th><th>Channels</th><th>Strongest</th><th>Security</th></tr></thead><tbody>${ssidRows}</tbody></table></div></div></details>` : ""}
+    ${asHelper(false)}
     <h3 class="as-h">Every access point heard</h3>`;
   // hover: one tooltip for every hump
   const tip = $("#as-tip") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "as-tip", className: "as-tip", hidden: true }));
@@ -2396,14 +2460,14 @@ function viewAirspace(x) {
     ["own", "", (n) => (n.own ? 0 : 1)], ["ssid", "Network", (n) => asName(n).toLowerCase()], ["bssid", "Access point", (n) => (n.bssid || "").toUpperCase()],
     ["band", "Band", (n) => +n.band], ["ch", "Ch", (n) => n.channel], ["width", "Width", (n) => n.width_mhz ?? null],
     ["sig", "Signal", (n) => n.signal_dbm ?? null], ["sta", "Clients", (n) => n.stations ?? null], ["util", "Airtime", (n) => n.utilisation_pct ?? null],
-    ["sec", "Security", (n) => n.security || ""],
-  ], rows, (n) => `<tr><td>${n.own ? "★" : ""}</td><td>${n.ssid ? esc(n.ssid) : `<span class="help">${esc(asName(n))}</span>`}${n.own_extra && n.ssid ? ` <span class="help">(guest/extra)</span>` : ""}</td>
+    ["sec", "Security", (n) => n.security || ""], ...(rep ? [["phy", "Wi-Fi", (n) => n.phy || ""]] : []),
+  ], rows, (n) => `<tr><td>${n.own ? "★" : ""}</td><td>${n.ssid ? esc(n.ssid) : `<span class="help">${esc(asName(n))}</span>`}${n.own_extra && n.ssid ? ` <span class="help">(guest/extra)</span>` : ""}${n.only_here ? ` <span class="chip warn" title="The lanpulse machine's own adapter doesn't hear this one">not heard by the lanpulse machine</span>` : ""}</td>
     <td class="mono">${esc((n.bssid || "").toUpperCase())}</td><td>${esc(n.band)} GHz</td><td>${n.channel}</td><td>${n.width_mhz ? `${n.width_mhz} MHz` : ""}</td>
     <td class="sigcell">${sig(n.signal_dbm)}</td><td>${n.stations ?? ""}</td><td>${n.utilisation_pct != null ? `${n.utilisation_pct}%` : ""}</td>
-    <td>${asOpen(n) ? `<span class="weak">${esc(n.security)}</span>` : esc(n.security || "")}</td></tr>`);
-  CSV = { name: "wifi-airspace", head: ["Yours", "Network", "Access point", "Band (GHz)", "Channel", "Width (MHz)", "Signal (dBm)", "Clients", "Airtime (%)", "Security"],
+    <td>${asOpen(n) ? `<span class="weak">${esc(n.security)}</span>` : esc(n.security || "")}</td>${rep ? `<td>${esc(n.phy || "")}</td>` : ""}</tr>`);
+  CSV = { name: rep ? `wifi-airspace-${rep.host}` : "wifi-airspace", head: ["Yours", "Network", "Access point", "Band (GHz)", "Channel", "Width (MHz)", "Signal (dBm)", "Clients", "Airtime (%)", "Security", "Wi-Fi", "Heard by"],
     rows: rows.map((n) => [n.own ? "yes" : "", n.ssid || asName(n), (n.bssid || "").toUpperCase(), n.band, n.channel, n.width_mhz ?? "",
-      n.signal_dbm != null ? Math.round(n.signal_dbm) : "", n.stations ?? "", n.utilisation_pct ?? "", n.security || ""]) };
+      n.signal_dbm != null ? Math.round(n.signal_dbm) : "", n.stations ?? "", n.utilisation_pct ?? "", n.security || "", n.phy || "", rep ? rep.host : "lanpulse machine"]) };
 }
 
 // Nearby networks: every access point the lanpulse machine's own Wi-Fi adapter heard in netcheck's
@@ -2744,7 +2808,7 @@ function viewTools(x) {
     const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>`
                                  : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
     v.innerHTML = `
-      <div class="view-bar">${back}</div>
+      <div class="view-bar">${back}<a class="button ghost" href="${pageHref("walk")}">Wi-Fi walk test</a></div>
       <div id="t-auth"></div>
       <div class="tool-pick" id="t-pick">${TOOL_DEFS.map((d) => `<button type="button" class="tool-btn${d.id === TOOLS.tool ? " on" : ""}" data-tool="${d.id}"><b>${esc(d.name)}</b><span>${esc(d.what)}</span></button>`).join("")}</div>
       <form id="t-form" class="tool-form" autocomplete="off"></form>
@@ -3090,6 +3154,184 @@ function alertsDemoData(x) {
       .map((d) => ({ ip: d.ip, mac: d.mac, name: d.name, named: d.named, hint: d.hint, vendor: d.vendor, online: d.online !== false, new: !!d.new })),
     new_devices: true, phone: 1, silenced: false, network: (snap.site || {}).name,
   };
+}
+
+// ---------------------------------------------------------------- walk test (?view=walk)
+// Carry a phone or laptop around and test at each spot: latency, download and upload between this device
+// and the lanpulse machine (wired, 1 Gbps), plus the signal the router reports for this device. It measures
+// this device's own Wi-Fi link, whatever its adapter can do. Results are kept on the lanpulse machine.
+const WK = { ip: null, busy: false, results: null, live: 0, demo: [] };
+const WK_SECS = 5;
+let WK_BLOB = null;
+function wkBlob() {
+  if (WK_BLOB) return WK_BLOB;
+  const a = new Uint8Array(1 << 20);
+  for (let i = 0; i < a.length; i += 65536) crypto.getRandomValues(a.subarray(i, i + 65536));
+  return (WK_BLOB = new Blob([a]));
+}
+const wkMe = () => (WK.ip && LAST_SNAP ? mergedDevices(LAST_SNAP.extras || {}).find((d) => d.ip === WK.ip) : null);
+function wkVerdict(r) {
+  const bad = (r.down_mbps != null && r.down_mbps < 10) || (r.ping_ms != null && r.ping_ms > 100) || (r.rssi != null && r.rssi < -75);
+  const ok = (r.down_mbps != null && r.down_mbps < 50) || (r.ping_ms != null && r.ping_ms > 30) || (r.rssi != null && r.rssi < -67);
+  return bad ? ["poor", "Poor spot"] : ok ? ["fair", "OK"] : ["good", "Good spot"];
+}
+async function wkPing() {
+  const t = [];
+  for (let i = 0; i < 13; i++) {
+    const s = performance.now();
+    await fetch(`api/walk/ping?i=${i}&r=${Math.random()}`, { cache: "no-store" });
+    if (i) t.push(performance.now() - s);                 // the first one also opens the connection
+  }
+  const sorted = [...t].sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)];
+  const jit = t.slice(1).reduce((s, v, i) => s + Math.abs(v - t[i]), 0) / Math.max(1, t.length - 1);
+  return { ping_ms: Math.round(med * 10) / 10, jitter_ms: Math.round(jit * 10) / 10 };
+}
+async function wkDown(show) {
+  const ctl = new AbortController(), start = performance.now(), warm = 600, end = start + WK_SECS * 1000;
+  let bytes = 0, from = null;
+  const one = async () => {
+    while (performance.now() < end) {             // a fast link may finish a request early: ask again
+      const r = await fetch(`api/walk/down?mb=200&r=${Math.random()}`, { cache: "no-store", signal: ctl.signal });
+      const rd = r.body.getReader();
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        const now = performance.now();
+        if (now - start > warm) { from ??= now; bytes += value.length; }
+        if (from && now > from + 250) show(bytes * 8 / ((now - from) / 1000) / 1e6);
+        if (now > end) { ctl.abort(); return; }
+      }
+    }
+  };
+  await Promise.allSettled([one(), one()]);
+  const secs = (Math.min(performance.now(), end) - (from ?? start)) / 1000;
+  return secs > 0.3 ? Math.round(bytes * 8 / secs / 1e5) / 10 : null;
+}
+async function wkUp(show) {
+  const blob = wkBlob(), start = performance.now(), end = start + WK_SECS * 1000;
+  let bytes = 0;
+  const one = async () => {
+    while (performance.now() < end) {
+      const r = await fetch(`api/walk/up?r=${Math.random()}`, { method: "POST", body: blob, cache: "no-store" });
+      if (!r.ok) throw new Error(`upload ${r.status}`);
+      bytes += blob.size;
+      show(bytes * 8 / ((performance.now() - start) / 1000) / 1e6);
+    }
+  };
+  await Promise.allSettled([one(), one()]);
+  const secs = (performance.now() - start) / 1000;
+  return bytes ? Math.round(bytes * 8 / secs / 1e5) / 10 : null;
+}
+function wkProgress(html) { const p = $("#wk-progress"); p.hidden = !html; p.innerHTML = html || ""; }
+async function wkRun(spot) {
+  if (WK.busy) return;
+  WK.busy = true;
+  $("#wk-go").disabled = true;
+  const mbps = (v) => `${v >= 100 ? Math.round(v) : v.toFixed(1)} Mbps`;
+  try {
+    let res;
+    if (!SESSION) {                               // demo: made-up numbers, kept in this page only
+      wkProgress(`<span class="spin"></span> Demo: pretending to test…`);
+      await new Promise((r) => setTimeout(r, 1200));
+      const f = Math.random();
+      res = { spot, device: "This device (demo)", t: Math.floor(Date.now() / 1000), ping_ms: Math.round(4 + 40 * f), jitter_ms: Math.round(1 + 10 * f),
+              down_mbps: Math.round(400 * (1 - f) + 5), up_mbps: Math.round(150 * (1 - f) + 2), rssi: Math.round(-45 - 35 * f), node: "Living room AP", link: "wifi", id: String(Math.random()) };
+      WK.demo.unshift(res);
+    } else {
+      wkProgress(`<span class="spin"></span> Measuring latency…`);
+      const p = await wkPing();
+      wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · measuring download…`);
+      const down = await wkDown((v) => wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · download <b>${mbps(v)}</b>…`));
+      wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · download ${down != null ? mbps(down) : "?"} · measuring upload…`);
+      const up = await wkUp((v) => wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · download ${down != null ? mbps(down) : "?"} · upload <b>${mbps(v)}</b>…`));
+      wkProgress(`<span class="spin"></span> Asking the router for this device's signal…`);
+      await refresh();
+      const me = wkMe(), l = me?.link || {};
+      const body = { spot, device: me ? (me.name || me.hint || me.vendor || WK.ip) : WK.ip, ...p, down_mbps: down, up_mbps: up,
+                     rssi: l.rssi ?? null, band: l.band ?? null, node: l.node ?? null, link: l.type ?? null };
+      const [r, j] = await api("api/walk/result", { method: "POST", body: JSON.stringify(body) });
+      if (!r.ok) throw new Error(j.error || `error ${r.status}`);
+      WK.results = j.results;
+      res = j.results[j.results.length - 1];
+    }
+    const v = wkVerdict(res);
+    wkProgress(`<b>${esc(spot)}:</b> download ${res.down_mbps != null ? mbps(res.down_mbps) : "?"}, upload ${res.up_mbps != null ? mbps(res.up_mbps) : "?"},
+      latency ${res.ping_ms} ms${res.rssi != null ? `, signal ${res.rssi} dBm` : ""} · <span class="wk-v ${v[0]}">${v[1]}</span>. Move to the next spot and test again.`);
+  } catch (err) {
+    wkProgress(`<span class="weak">The test didn't finish: ${esc(err.message || err)}</span>`);
+  } finally {
+    WK.busy = false;
+    $("#wk-go").disabled = false;
+    wkDraw();
+  }
+}
+function wkDraw() {
+  const rows = (SESSION ? [...(WK.results || [])].reverse() : WK.demo);
+  const me = wkMe(), l = me?.link;
+  $("#wk-me").innerHTML = !SESSION ? `<p class="help">Demo: the numbers are made up. On a lanpulse machine this measures the device you're holding.</p>`
+    : `<p><b>This device:</b> ${me ? devLabel(me) : `<span class="mono">${esc(WK.ip || "…")}</span>`}${WK.ip ? ` <span class="help mono">${esc(WK.ip)}</span>` : ""}
+       ${l ? ` · ${linkText(l)}` : ` · <span class="help">${LAST_SNAP?.extras?.clients ? "not in the router's list" : "connect the router (admin view) to see its signal"}</span>`}</p>
+       ${l?.type === "wired" ? `<p class="warning">This device is on a cable: walk with a phone or a laptop on Wi-Fi instead.</p>` : ""}`;
+  const spots = [...new Set(rows.map((r) => r.spot))];
+  $("#wk-spots").innerHTML = spots.map((s) => `<option value="${esc(s)}">`).join("");
+  if (!rows.length) { $("#wk-results").innerHTML = `<p class="help">No results yet.</p>`; CSV = { name: "walk-test", head: [], rows: [] }; return; }
+  const top = Math.max(1, ...rows.map((r) => r.down_mbps || 0));
+  const bar = (v) => (v == null ? "" : `<span class="wk-bar"><i style="width:${Math.max(2, v * 100 / top).toFixed(0)}%"></i></span>`);
+  const n = (v, unit) => (v == null ? "" : `${v >= 100 ? Math.round(v) : v} ${unit}`);
+  const canDel = SESSION?.signed_in;
+  $("#wk-results").innerHTML = `<div class="scroll"><table class="view-table wk-table"><thead><tr><th>Spot</th><th>Device</th><th>When</th><th>Download</th><th>Upload</th><th>Latency</th><th>Signal</th><th>Access point</th><th></th>${canDel ? "<th></th>" : ""}</tr></thead><tbody>
+    ${rows.map((r) => { const v = wkVerdict(r); return `<tr><td><b>${esc(r.spot)}</b></td><td>${esc(r.device || "")}</td><td class="dt-seen">${esc(ago(new Date(r.t * 1000).toISOString()))}</td>
+      <td>${n(r.down_mbps, "Mbps")}${bar(r.down_mbps)}</td><td>${n(r.up_mbps, "Mbps")}</td><td>${n(r.ping_ms, "ms")}${r.jitter_ms != null ? `<div class="dt-sub">± ${r.jitter_ms} ms</div>` : ""}</td>
+      <td>${r.rssi != null ? `<span class="${r.rssi < WEAK_RSSI ? "weak" : ""}">${r.rssi} dBm</span>` : r.link === "wired" ? "cable" : ""}${r.band ? `<div class="dt-sub">${esc(r.band)} GHz</div>` : ""}</td>
+      <td class="dt-wrap">${esc(r.node || "")}</td><td><span class="wk-v ${v[0]}">${v[1]}</span></td>
+      ${canDel ? `<td><button type="button" class="ghost small" data-wkdel="${esc(r.id)}" title="Remove this result">×</button></td>` : ""}</tr>`; }).join("")}
+    </tbody></table></div>
+    ${canDel ? `<p><button type="button" class="ghost small" data-wkdel="*">Clear all results</button></p>` : ""}
+    <p class="help">Speeds are between this device and the lanpulse machine over your own network (not the internet), so they show
+      how good the Wi-Fi is at each spot. Signal is the router's reading for this device, up to a minute old.
+      Good spot: 50 Mbps or more, latency under 30 ms and signal −67 dBm or better; poor: under 10 Mbps, over 100 ms or below −75 dBm.</p>`;
+  CSV = { name: "walk-test", head: ["Spot", "Device", "Time", "Download (Mbps)", "Upload (Mbps)", "Latency (ms)", "Jitter (ms)", "Signal (dBm)", "Band (GHz)", "Access point", "Verdict"],
+    rows: rows.map((r) => [r.spot, r.device || "", isoOrEmpty(r.t * 1000), r.down_mbps ?? "", r.up_mbps ?? "", r.ping_ms ?? "", r.jitter_ms ?? "", r.rssi ?? "", r.band ?? "", r.node || "", wkVerdict(r)[1]]) };
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-wkdel]");
+  if (!b) return;
+  if (b.dataset.wkdel === "*" && b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Click again to clear every result"; return; }
+  const [r, j] = await api("api/walk/delete", { method: "POST", body: JSON.stringify(b.dataset.wkdel === "*" ? { all: true } : { id: b.dataset.wkdel }) });
+  if (r.ok) { WK.results = j.results; wkDraw(); }
+});
+function viewWalk(x) {
+  const v = $("#view");
+  if (v.dataset.walk !== "1") {
+    v.dataset.walk = "1";
+    const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>` : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
+    v.innerHTML = `
+      <div class="view-bar">${back}<a class="button ghost" href="${pageHref("wifi")}">Wi-Fi signal</a><a class="button ghost" href="${pageHref("airspace")}">Wi-Fi airspace</a>
+        ${FROM_KIOSK_VIEW ? "" : `<button type="button" id="v-csv" class="ghost" title="Download the results as a spreadsheet file">⬇ CSV</button>`}</div>
+      <p class="help wk-intro">Open this page on a phone or laptop, carry it to each place you care about (the kitchen, the garage, where a camera
+        will go), type a name for the spot and press <b>Test here</b>. Each test takes about 15 seconds and measures this device's own Wi-Fi from
+        that spot, so a newer phone or laptop shows what your Wi-Fi can really do there.</p>
+      <div id="wk-me"></div>
+      <form id="wk-form" class="wk-form" autocomplete="off">
+        <label>Spot <input id="wk-spot" list="wk-spots" maxlength="60" required placeholder="e.g. Kitchen, Garage, Back bedroom"></label>
+        <datalist id="wk-spots"></datalist>
+        <button type="submit" id="wk-go">Test here</button>
+      </form>
+      <div id="wk-progress" class="wk-progress" hidden></div>
+      <div id="wk-results"></div>`;
+    $("#v-csv")?.addEventListener("click", downloadCsv);
+    $("#wk-form").addEventListener("submit", (e) => { e.preventDefault(); const s = $("#wk-spot").value.trim(); if (s) wkRun(s); });
+  }
+  if (SESSION && !WK.asked) {                   // once the page knows it's on a lanpulse machine (SESSION loads separately)
+    WK.asked = true;
+    api("api/whoami").then(([r, j]) => { if (r.ok && j.ip) { WK.ip = j.ip.replace(/^::ffff:/, ""); if (!WK.busy) wkDraw(); } }).catch(() => {});
+    api("api/walk").then(([r, j]) => { if (r.ok) { WK.results = j.results || []; if (!WK.busy) wkDraw(); } }).catch(() => {});
+  }
+  if (SESSION && Date.now() - WK.live > 10 * 60_000) {      // router readings every minute while this page is open
+    WK.live = Date.now();
+    api("api/wifi/live", { method: "POST", body: "{}" }).catch(() => {});
+  }
+  if (!WK.busy) wkDraw();
 }
 
 function viewAlerts(x) {

@@ -816,3 +816,23 @@ button.linkbtn:disabled { opacity: .5; cursor: default; }
 :root[data-theme="dark"] button.linkbtn { color: #8ab4ff; }
 .spin { display: inline-block; width: .8em; height: .8em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -.1em; animation: lp-spin .9s linear infinite; }
 @keyframes lp-spin { to { transform: rotate(360deg); } }
+
+/* Wi-Fi airspace: "Heard by" switch and the laptop helper */
+.as-src { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .2rem 0 .6rem; }
+.as-src .chip span { color: var(--muted); font-size: .8em; }
+.as-helper ol { margin: .3rem 0 .6rem; padding-left: 1.3rem; }
+.as-cmd { display: flex; gap: .5rem; align-items: center; margin: .3rem 0 .5rem; flex-wrap: wrap; }
+.as-cmd code { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .3rem .55rem; font-size: .85rem; overflow-wrap: anywhere; }
+
+/* Wi-Fi walk test */
+.wk-intro { max-width: 60rem; }
+.wk-form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin: .6rem 0; }
+.wk-form label { display: flex; flex-direction: column; gap: .2rem; font-weight: 600; }
+.wk-form input { min-width: min(22rem, 80vw); font-size: 1.05rem; padding: .5rem .7rem; }
+.wk-form button { font-size: 1.05rem; padding: .55rem 1.2rem; }
+.wk-progress { background: var(--card); border: 1px solid var(--line); border-left: 4px solid #1e3a8a; border-radius: var(--radius); padding: .6rem 1rem; margin: .4rem 0 .8rem; }
+.wk-bar { display: block; height: 5px; background: var(--line); border-radius: 3px; margin-top: .2rem; min-width: 5rem; }
+.wk-bar i { display: block; height: 100%; background: var(--up); border-radius: 3px; }
+.wk-v { font-weight: 600; white-space: nowrap; }
+.wk-v.good { color: var(--up); } .wk-v.fair { color: var(--pending); } .wk-v.poor { color: var(--down); }
+.as-src .chip.on span { color: inherit; opacity: .8; }
