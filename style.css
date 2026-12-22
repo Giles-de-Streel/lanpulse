@@ -836,3 +836,4 @@ button.linkbtn:disabled { opacity: .5; cursor: default; }
 .wk-v { font-weight: 600; white-space: nowrap; }
 .wk-v.good { color: var(--up); } .wk-v.fair { color: var(--pending); } .wk-v.poor { color: var(--down); }
 .as-src .chip.on span { color: inherit; opacity: .8; }
+.qbtn em.wk-v { font-style: normal; }

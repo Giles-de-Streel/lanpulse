@@ -249,9 +249,17 @@ function renderQuick(items, x) {
   // hands-on tests run from the lanpulse machine (anyone on the local network)
   el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("tools")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
     <b>Tools</b><span>ping, traceroute, DNS, ARP</span><i aria-hidden="true">↗</i></a>`);
-  // Wi-Fi walk test: meant for a phone or laptop carried around, so not on the wall screen
-  if (!KIOSK) el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("walk")}" target="_blank" rel="noopener">
-    <b>Walk test</b><span>Wi-Fi speed spot by spot</span><i aria-hidden="true">↗</i></a>`);
+  // Wi-Fi walk test: its results once there are some (wall screen too), otherwise a way in (not on the wall screen)
+  const walk = x.walk;
+  if (walk?.spots?.length) {
+    const v = walk.spots.map((s) => wkVerdict(s)[0]), poor = v.filter((k) => k === "poor").length, fair = v.filter((k) => k === "fair").length;
+    const sum = `${walk.spots.length} spot${walk.spots.length === 1 ? "" : "s"}${poor ? ` · <em class="wk-v poor">${poor} poor</em>` : ""}${fair ? ` · ${fair} OK` : ""} · ${esc(ago(new Date(walk.last_t * 1000).toISOString()))}`;
+    el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("walk")}" title="${esc(sum.replace(/<[^>]+>/g, ""))}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
+      <b>Walk test results</b><span>${sum}</span><i aria-hidden="true">↗</i></a>`);
+  } else if (!KIOSK) {
+    el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("walk")}" target="_blank" rel="noopener">
+      <b>Walk test</b><span>Wi-Fi speed spot by spot</span><i aria-hidden="true">↗</i></a>`);
+  }
   if (x.netcheck || x.clients || x.devices || x.speed || x.uplink) {
     const on = (x.devices || x.clients) ? mergedDevices(x).filter((d) => d.online).length : 0;
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("details")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
@@ -3174,10 +3182,27 @@ function wkBlob() {
   return (WK_BLOB = new Blob([a]));
 }
 const wkMe = () => (WK.ip && LAST_SNAP ? mergedDevices(LAST_SNAP.extras || {}).find((d) => d.ip === WK.ip) : null);
+// Rated on speed and the router's signal reading (only a reading taken during the test). Latency only counts
+// when it's very high: phones save power on Wi-Fi and add 20-40 ms to small requests even at a good spot.
 function wkVerdict(r) {
-  const bad = (r.down_mbps != null && r.down_mbps < 10) || (r.ping_ms != null && r.ping_ms > 100) || (r.rssi != null && r.rssi < -75);
-  const ok = (r.down_mbps != null && r.down_mbps < 50) || (r.ping_ms != null && r.ping_ms > 30) || (r.rssi != null && r.rssi < -67);
+  const sig = r.signal_old ? null : r.rssi;
+  const bad = (r.down_mbps != null && r.down_mbps < 25) || (sig != null && sig < -75) || (r.ping_ms != null && r.ping_ms > 150);
+  const ok = (r.down_mbps != null && r.down_mbps < 100) || (sig != null && sig < -67);
   return bad ? ["poor", "Poor spot"] : ok ? ["fair", "OK"] : ["good", "Good spot"];
+}
+// The router reports each device's signal about once a minute. Each test asks it for a fresh reading when it
+// starts, and the result waits (up to 75 s) for a reading taken after that, so a spot never gets the last spot's.
+async function wkFreshSignal(t0) {
+  const until = Date.now() + 75_000;
+  for (;;) {
+    const checked = LAST_SNAP?.extras?.router?.checked || 0;
+    const l = wkMe()?.link;
+    if (checked >= t0 && l) return { l, old: false };
+    if (!LAST_SNAP?.extras?.router?.ok || Date.now() > until) return { l, old: true };
+    wkProgress(`<span class="spin"></span> Waiting for the router's signal reading for this spot (up to a minute)…`);
+    await new Promise((r) => setTimeout(r, 4000));
+    await refresh();
+  }
 }
 async function wkPing() {
   const t = [];
@@ -3242,6 +3267,9 @@ async function wkRun(spot) {
               down_mbps: Math.round(400 * (1 - f) + 5), up_mbps: Math.round(150 * (1 - f) + 2), rssi: Math.round(-45 - 35 * f), node: "Living room AP", link: "wifi", id: String(Math.random()) };
       WK.demo.unshift(res);
     } else {
+      const t0 = Date.now() / 1000 - 1;
+      api("api/wifi/live", { method: "POST", body: "{}" }).catch(() => {});   // a fresh router reading for this spot
+      WK.live = Date.now();
       wkProgress(`<span class="spin"></span> Measuring latency…`);
       const p = await wkPing();
       wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · measuring download…`);
@@ -3250,9 +3278,10 @@ async function wkRun(spot) {
       const up = await wkUp((v) => wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · download ${down != null ? mbps(down) : "?"} · upload <b>${mbps(v)}</b>…`));
       wkProgress(`<span class="spin"></span> Asking the router for this device's signal…`);
       await refresh();
-      const me = wkMe(), l = me?.link || {};
+      const fresh = await wkFreshSignal(t0);
+      const me = wkMe(), l = fresh.l || {};
       const body = { spot, device: me ? (me.name || me.hint || me.vendor || WK.ip) : WK.ip, ...p, down_mbps: down, up_mbps: up,
-                     rssi: l.rssi ?? null, band: l.band ?? null, node: l.node ?? null, link: l.type ?? null };
+                     rssi: l.rssi ?? null, band: l.band ?? null, node: l.node ?? null, link: l.type ?? null, signal_old: fresh.old && l.rssi != null };
       const [r, j] = await api("api/walk/result", { method: "POST", body: JSON.stringify(body) });
       if (!r.ok) throw new Error(j.error || `error ${r.status}`);
       WK.results = j.results;
@@ -3260,7 +3289,7 @@ async function wkRun(spot) {
     }
     const v = wkVerdict(res);
     wkProgress(`<b>${esc(spot)}:</b> download ${res.down_mbps != null ? mbps(res.down_mbps) : "?"}, upload ${res.up_mbps != null ? mbps(res.up_mbps) : "?"},
-      latency ${res.ping_ms} ms${res.rssi != null ? `, signal ${res.rssi} dBm` : ""} · <span class="wk-v ${v[0]}">${v[1]}</span>. Move to the next spot and test again.`);
+      latency ${res.ping_ms} ms${res.rssi != null ? `, signal ${res.rssi} dBm${res.signal_old ? " (an earlier reading: the router didn't report a new one in time)" : ""}` : ""} · <span class="wk-v ${v[0]}">${v[1]}</span>. Move to the next spot and test again.`);
   } catch (err) {
     wkProgress(`<span class="weak">The test didn't finish: ${esc(err.message || err)}</span>`);
   } finally {
@@ -3272,7 +3301,7 @@ async function wkRun(spot) {
 function wkDraw() {
   const rows = (SESSION ? [...(WK.results || [])].reverse() : WK.demo);
   const me = wkMe(), l = me?.link;
-  $("#wk-me").innerHTML = !SESSION ? `<p class="help">Demo: the numbers are made up. On a lanpulse machine this measures the device you're holding.</p>`
+  $("#wk-me").innerHTML = ON_BOX ? "" : !SESSION ? `<p class="help">Demo: the numbers are made up. On a lanpulse machine this measures the device you're holding.</p>`
     : `<p><b>This device:</b> ${me ? devLabel(me) : `<span class="mono">${esc(WK.ip || "…")}</span>`}${WK.ip ? ` <span class="help mono">${esc(WK.ip)}</span>` : ""}
        ${l ? ` · ${linkText(l)}` : ` · <span class="help">${LAST_SNAP?.extras?.clients ? "not in the router's list" : "connect the router (admin view) to see its signal"}</span>`}</p>
        ${l?.type === "wired" ? `<p class="warning">This device is on a cable: walk with a phone or a laptop on Wi-Fi instead.</p>` : ""}`;
@@ -3286,16 +3315,18 @@ function wkDraw() {
   $("#wk-results").innerHTML = `<div class="scroll"><table class="view-table wk-table"><thead><tr><th>Spot</th><th>Device</th><th>When</th><th>Download</th><th>Upload</th><th>Latency</th><th>Signal</th><th>Access point</th><th></th>${canDel ? "<th></th>" : ""}</tr></thead><tbody>
     ${rows.map((r) => { const v = wkVerdict(r); return `<tr><td><b>${esc(r.spot)}</b></td><td>${esc(r.device || "")}</td><td class="dt-seen">${esc(ago(new Date(r.t * 1000).toISOString()))}</td>
       <td>${n(r.down_mbps, "Mbps")}${bar(r.down_mbps)}</td><td>${n(r.up_mbps, "Mbps")}</td><td>${n(r.ping_ms, "ms")}${r.jitter_ms != null ? `<div class="dt-sub">± ${r.jitter_ms} ms</div>` : ""}</td>
-      <td>${r.rssi != null ? `<span class="${r.rssi < WEAK_RSSI ? "weak" : ""}">${r.rssi} dBm</span>` : r.link === "wired" ? "cable" : ""}${r.band ? `<div class="dt-sub">${esc(r.band)} GHz</div>` : ""}</td>
+      <td>${r.rssi != null ? (r.signal_old ? `<span class="help" title="The router hadn't reported a new reading by the end of the test; this one is from before it, maybe from the previous spot">${r.rssi} dBm<div class="dt-sub">earlier reading</div></span>` : `<span class="${r.rssi < WEAK_RSSI ? "weak" : ""}">${r.rssi} dBm</span>`) : r.link === "wired" ? "cable" : ""}${r.band ? `<div class="dt-sub">${esc(r.band)} GHz</div>` : ""}</td>
       <td class="dt-wrap">${esc(r.node || "")}</td><td><span class="wk-v ${v[0]}">${v[1]}</span></td>
       ${canDel ? `<td><button type="button" class="ghost small" data-wkdel="${esc(r.id)}" title="Remove this result">×</button></td>` : ""}</tr>`; }).join("")}
     </tbody></table></div>
     ${canDel ? `<p><button type="button" class="ghost small" data-wkdel="*">Clear all results</button></p>` : ""}
     <p class="help">Speeds are between this device and the lanpulse machine over your own network (not the internet), so they show
-      how good the Wi-Fi is at each spot. Signal is the router's reading for this device, up to a minute old.
-      Good spot: 50 Mbps or more, latency under 30 ms and signal −67 dBm or better; poor: under 10 Mbps, over 100 ms or below −75 dBm.</p>`;
+      how good the Wi-Fi is at each spot. Signal is the router's reading for this device, taken during the test
+      (each test waits for one; "earlier reading" means none came in time and it isn't counted).
+      Good spot: 100 Mbps or more and signal −67 dBm or better; poor: under 25 Mbps or below −75 dBm.
+      Latency only counts above 150 ms: phones save power on Wi-Fi and add 20–40 ms even at a good spot.</p>`;
   CSV = { name: "walk-test", head: ["Spot", "Device", "Time", "Download (Mbps)", "Upload (Mbps)", "Latency (ms)", "Jitter (ms)", "Signal (dBm)", "Band (GHz)", "Access point", "Verdict"],
-    rows: rows.map((r) => [r.spot, r.device || "", isoOrEmpty(r.t * 1000), r.down_mbps ?? "", r.up_mbps ?? "", r.ping_ms ?? "", r.jitter_ms ?? "", r.rssi ?? "", r.band ?? "", r.node || "", wkVerdict(r)[1]]) };
+    rows: rows.map((r) => [r.spot, r.device || "", isoOrEmpty(r.t * 1000), r.down_mbps ?? "", r.up_mbps ?? "", r.ping_ms ?? "", r.jitter_ms ?? "", r.rssi != null ? `${r.rssi}${r.signal_old ? " (earlier)" : ""}` : "", r.band ?? "", r.node || "", wkVerdict(r)[1]]) };
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-wkdel]");
@@ -3316,7 +3347,8 @@ function viewWalk(x) {
         will go), type a name for the spot and press <b>Test here</b>. Each test takes about 15 seconds and measures this device's own Wi-Fi from
         that spot, so a newer phone or laptop shows what your Wi-Fi can really do there.</p>
       <div id="wk-me"></div>
-      <form id="wk-form" class="wk-form" autocomplete="off">
+      ${ON_BOX ? `<p class="warning">This is the lanpulse machine's own screen, so it can't test Wi-Fi: open this page on a phone or laptop instead. The results show here too.</p>` : ""}
+      <form id="wk-form" class="wk-form" autocomplete="off"${ON_BOX ? " hidden" : ""}>
         <label>Spot <input id="wk-spot" list="wk-spots" maxlength="60" required placeholder="e.g. Kitchen, Garage, Back bedroom"></label>
         <datalist id="wk-spots"></datalist>
         <button type="submit" id="wk-go">Test here</button>
