@@ -24,6 +24,9 @@
   --pending: #ffb526; --pending-bg: #332200; --maint: #7aa2ff; --unknown: #bbb; }
 :root[data-contrast="high"] a { text-decoration: underline; }
 * { box-sizing: border-box; }
+/* the page is a size container: breakpoints below are @container queries in rem, so they follow the
+   A A A A text size (at the largest size the "wide screen" layouts start 30% later); media queries can't */
+body { container: page / inline-size; }
 body { margin: 0; font: 1rem/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
        background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
 header, main, footer { width: min(1600px, 100% - 2rem); margin: 0 auto; }
@@ -353,13 +356,13 @@ body.kiosk .qbtn { font-size: .95rem; padding: .45rem 1rem; }
 .cntp .ok { color: var(--text); }
 .cntp .bad { color: var(--down); }
 .cntp span[title] { cursor: help; }
-@media (max-width: 900px) { .clock { margin-left: 0; text-align: left; flex-basis: 100%; } }
+@container page (width <= 56.25rem) { .clock { margin-left: 0; text-align: left; flex-basis: 100%; } }
 body.k-mini .cntp { display: none; }
 /* clock sits on the right of the status banner */
 .banner .clock { margin-left: auto; align-self: center; padding-left: 1rem; }
 .banner .ct { font-size: 1.3rem; }
 .banner .crow:not(:first-child) .ct { font-size: 1.05rem; font-weight: 600; }   /* lanpulse machine + internet: smaller than your own device's time */
-@media (max-width: 900px) { .banner { flex-wrap: wrap; } .banner .clock { padding-left: 0; } }
+@container page (width <= 56.25rem) { .banner { flex-wrap: wrap; } .banner .clock { padding-left: 0; } }
 body.k-mini .banner .crow .cstate { display: none; }
 body.k-mini .banner .cgrid { grid-template-columns: auto auto; }   /* two columns once the state is hidden, so rows stay together */
 
@@ -405,7 +408,7 @@ body.has-side .layout { grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr)
 body.kiosk .side { position: static; max-height: none; overflow: hidden; }
 body.k-compact .side, body.k-mini .side { margin-top: .6rem; }
 body.k-mini .sd-row { padding: .2rem 0; font-size: .85rem; }
-@media (max-width: 1000px) {
+@container page (width <= 62.5rem) {
   body.has-side .layout { grid-template-columns: minmax(0, 1fr); }
   .side { margin-right: 0; }
   .side { position: static; max-height: 70vh; }
@@ -462,7 +465,7 @@ body.kiosk.paused main { outline: 4px solid var(--pending); outline-offset: 6px;
 .reported { opacity: .85; }
 .name-key { margin-top: -.3rem; }
 /* lanpulse machine name and addresses: centred in the header (brand | machine IPs | controls) */
-@media (min-width: 901px) {
+@container page (width > 56.25rem) {
   header:has(#box-ips:not([hidden])) { display: grid; grid-template-columns: 1fr auto 1fr; }
   header:has(#box-ips:not([hidden])) .right { justify-self: end; }
 }
@@ -475,7 +478,7 @@ body.kiosk.paused main { outline: 4px solid var(--pending); outline-offset: 6px;
 :root[data-theme="dark"] .box-ips .bi-ip.main .mono { color: #7fd6cb; }
 .box-ips .bi-ip small { color: var(--muted); font-size: .8rem; }
 body.k-mini .box-ips .bi-ip .mono { font-size: 1rem; }
-@media (max-width: 900px) { header { flex-wrap: wrap; } .box-ips { order: 3; flex-basis: 100%; } }
+@container page (width <= 56.25rem) { header { flex-wrap: wrap; } .box-ips { order: 3; flex-basis: 100%; } }
 .sd-sort { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: 0 0 .45rem; font-size: .8rem; color: var(--muted); }
 .sd-sort button { font: inherit; padding: .12rem .55rem; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
 .sd-sort button:hover { background: var(--line); }
@@ -520,7 +523,7 @@ html.kiosk .sd-list { scrollbar-width: auto; }
 .bnet-item:hover .pie { box-shadow: 0 0 0 3px #0f766e55; }
 body.k-mini .bnet-item .pie { width: 40px; height: 40px; }
 body.k-mini .bnet-item .pie > span { width: 31px; height: 31px; font-size: .75rem; }
-@media (max-width: 900px) { .banner .bnet { flex-basis: 100%; justify-content: flex-start; } }
+@container page (width <= 56.25rem) { .banner .bnet { flex-basis: 100%; justify-content: flex-start; } }
 /* analogue clock, right of the pies; gauges line up at the top when one has more lines under it */
 .banner .bnet { align-items: flex-start; }
 .bnet .aclock { align-self: center; }
@@ -542,7 +545,7 @@ body.k-mini .bnet-item .pie > span { width: 31px; height: 31px; font-size: .75re
 body.kiosk .aclock { width: 8.5rem; height: 8.5rem; margin-block: -.5rem; }
 body.k-mini .aclock { width: 7.8rem; height: 7.8rem; margin-block: -.5rem; }
 /* with the pies: three columns (text | pies | clock) so the pies sit in the true middle of the banner */
-@media (min-width: 901px) {
+@container page (width > 56.25rem) {
   .banner:has(.bnet) { display: grid; grid-template-columns: auto 1fr auto 1fr; }
   .banner:has(.bnet) .bnet { flex: none; }
   .banner:has(.bnet) .clock { justify-self: end; margin-left: 0; }
@@ -552,7 +555,7 @@ body.k-mini .aclock { width: 7.8rem; height: 7.8rem; margin-block: -.5rem; }
             background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
             box-shadow: 0 6px 20px #0003; font-size: .85rem; line-height: 1.4; user-select: text; }
 .sd-row[data-tip], .dt-name[data-tip], .tile[data-tip] { cursor: help; }
-@media (min-width: 901px) {
+@container page (width > 56.25rem) {
   /* problems listed in the banner: title, pies and clock stay on one top row; the list gets its own
      full-width row below (in columns when there's room), so a few alerts can't squeeze the text into
      a narrow strip next to the pies and clock */
@@ -671,34 +674,34 @@ body:not(.kiosk) .tile { scroll-margin-top: 4rem; }        /* banner links to a 
 .note-more:hover { text-decoration: underline; }
 :root[data-theme="dark"] .note-more { color: #7fd6cb; }
 :root[data-contrast="high"] :is(.note-more, .jump) { color: var(--text); }
-@media (min-width: 1001px) {
+@container page (width > 62.5rem) {
   .jump-side { display: none; }                            /* the device list is already beside the groups */
   body:not(.kiosk) .side { top: 3.2rem; max-height: calc(100vh - 4rem); }
 }
-@media (min-width: 1300px) {
+@container page (width > 81.1875rem) {
   .group-pair { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 .7rem; align-items: start; }
   .group-pair .group:last-child { grid-column: span 2; }
   .group-pair .group:first-child .tiles { grid-template-columns: minmax(0, 1fr); }
   .group-pair .group:last-child .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 1000px) {                               /* the header wraps instead of pushing the page wider than the screen */
+@container page (width <= 62.5rem) {                               /* the header wraps instead of pushing the page wider than the screen */
   body:not(.kiosk) :is(header, .right, .box-ips) { flex-wrap: wrap; }
   body:not(.kiosk) .right { min-width: 0; white-space: normal; }
   body:not(.kiosk) .bnet { flex-wrap: wrap; }
 }
 /* banner with facts under the checks: keep the clock readable on smaller screens */
-@media (min-width: 901px) and (max-width: 1500px) {
+@container page (56.25rem < width <= 93.75rem) {
   .banner .bnet { gap: .6rem; }
   .bnet-fact { font-size: .85rem; }
   body:not(.kiosk) .aclock { width: 7.7rem; height: 7.7rem; margin-block: -.3rem; }
   .cgrid :is(.clabel, .ct) { white-space: nowrap; }
 }
-@media (min-width: 1251px) and (max-width: 1500px) {       /* the times take the room they need; the status text has some to spare */
+@container page (78.125rem < width <= 93.75rem) {       /* the times take the room they need; the status text has some to spare */
   .banner:has(.bnet):has(#banner-list[hidden]) { grid-template-columns: auto 1fr auto minmax(max-content, 1fr); }
-  .banner:has(.bnet) .clock { max-width: 20rem; padding-left: .4rem; }
+  .banner:has(.bnet) .clock { max-width: 24rem; padding-left: .4rem; }
 }
-@media (max-width: 1250px) { body:not(.kiosk) .aclock { margin-block: 0; } }   /* clock on a row below other text */
-@media (min-width: 901px) and (max-width: 1250px) {        /* checks on their own row under the status and the clock */
+@container page (width <= 78.125rem) { body:not(.kiosk) .aclock { margin-block: 0; } }   /* clock on a row below other text */
+@container page (56.25rem < width <= 78.125rem) {        /* checks on their own row under the status and the clock */
   .banner:has(.bnet):has(#banner-list[hidden]) { grid-template-columns: auto 1fr auto; row-gap: .6rem; }
   .banner:has(.bnet):has(#banner-list[hidden]) .bnet { grid-column: 1 / -1; grid-row: 2; }
   .banner:has(.bnet):has(#banner-list:not([hidden])) {
@@ -746,7 +749,7 @@ body:not(.kiosk) .tile { scroll-margin-top: 4rem; }        /* banner links to a 
 .nd-ip { font-size: .85rem; }
 .nd-how { grid-column: 2 / -1; color: var(--muted); font-size: .82rem; }
 .nd-dev.off { opacity: .65; }
-@media (max-width: 1000px) {                               /* narrow: top to bottom, indented */
+@container page (width <= 62.5rem) {                               /* narrow: top to bottom, indented */
   .nd { display: block; }
   .nd-net, .nd-equip { width: auto; max-width: 24rem; }
   .nd-group { min-width: 0; }
