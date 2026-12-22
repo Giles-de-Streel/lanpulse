@@ -355,7 +355,11 @@ def freq_info(f):
 
 def scan_wifi(dev):
     run(["ip", "link", "set", "dev", dev, "up"], timeout=10)
-    rc, out = run(["iw", "dev", dev, "scan"], timeout=40)
+    for wait in (3, 8, 15, None):                  # "busy" (-16): the card is mid-scan or roaming; try again shortly
+        rc, out = run(["iw", "dev", dev, "scan"], timeout=40)
+        if rc == 0 or "BSS" in out or "busy" not in out.lower() or wait is None:
+            break
+        time.sleep(wait)
     if rc == 127:
         return None, "iw not installed"
     if rc != 0 and "BSS" not in out:
@@ -931,6 +935,14 @@ def main():
             extras["speed"] = x
     if enabled("airspace"):
         c, x = check_airspace(state)
+        last = state.get("airspace_last")
+        if x:
+            state["airspace_last"] = {"t": int(time.time()), "c": c, "x": x}
+        elif last and time.time() - last["t"] < 3600 and c.get("status") == "unknown":
+            # the scan failed this time (card busy): show the last good one rather than "checking", saying how old
+            mins = max(1, round((time.time() - last["t"]) / 60))
+            c = {**last["c"], "summary": f"{last['c']['summary']} (scan from {mins} min ago; this one failed: {c['summary']})"}
+            x = last["x"]
         checks.append(c)
         if x:
             extras["airspace"] = x
