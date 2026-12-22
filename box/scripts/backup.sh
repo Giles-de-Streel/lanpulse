@@ -48,6 +48,14 @@ export GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecki
 git init -q -b main
 git -c user.name="lanpulse $(hostname)" -c user.email="lanpulse@$(hostname).local" add -A
 git -c user.name="lanpulse $(hostname)" -c user.email="lanpulse@$(hostname).local" commit -q -m "Backups from $(hostname), $(date '+%Y-%m-%d %H:%M')"
-git push -q --force "$REPO" main
+# Just after power-on the network (or its DNS) can still be coming up: wait up to 5 min for the repo host,
+# then try the push a few times before giving up.
+HOST=$(printf '%s' "$REPO" | sed -E 's#^([a-z+]+://)?([^@/]*@)?([^:/]+).*#\3#')
+for i in $(seq 1 30); do getent hosts "$HOST" >/dev/null && break; [ "$i" = 1 ] && echo "off-site: waiting for the network ($HOST)"; sleep 10; done
+for i in 1 2 3; do
+  git push -q --force "$REPO" main && break
+  [ "$i" = 3 ] && { echo "off-site: push failed 3 times"; exit 1; }
+  echo "off-site: push failed, trying again in 30 s"; sleep 30
+done
 cd / && rm -rf "$W"
 echo "off-site: pushed $(ls -1t "$OUT"/monitor-data-*.tgz | head -7 | wc -l) encrypted backups"

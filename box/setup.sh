@@ -273,6 +273,9 @@ rm -f /etc/cron.d/monitor-backup       # older installs used cron; a systemd tim
 cat > /etc/systemd/system/lanpulse-backup.service <<EOF
 [Unit]
 Description=lanpulse nightly data backup
+# a missed 03:30 run starts at power-on: wait for the network so the off-site push can reach GitHub
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Type=oneshot
