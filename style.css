@@ -839,8 +839,10 @@ button.linkbtn:disabled { opacity: .5; cursor: default; }
 
 /* places */
 .place { white-space: nowrap; }
-.pl-btn { opacity: .45; }
-.pl-btn.set, .pl-btn:hover, .pl-btn:focus-visible { opacity: 1; }
+/* 📍 is a colour emoji: grey and faint until the device has a place, so the device list stays calm */
+.pl-btn { opacity: .4; filter: grayscale(1); }
+.pl-btn.set { opacity: .8; filter: none; }
+.pl-btn:hover, .pl-btn:focus-visible { opacity: 1; filter: none; }
 .pl-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0 .8rem; }
 .pl-chips .chip { font-size: 1rem; padding: .35rem .8rem; }
 .pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .8rem; margin-bottom: 1rem; }
