@@ -2293,7 +2293,8 @@ def alert_details(snap):
             elif link.get("type") == "wired":
                 lines.append("Cable" + (f" to {link['node']}" if link.get("node") else ""))
             who = [x for x in (d.get("hint") and f"probably {d['hint']}", d.get("vendor")) if x]
-            lines.append(" · ".join([x for x in (g.get("name"), host, mac) if x] + who[:1]))
+            shown = host if host and host != "host.docker.internal" else None       # the lanpulse machine's own services
+            lines.append(" · ".join([x for x in (g.get("name"), shown, mac) if x] + who[:1]))
             if site:
                 lines.append(f"Site: {site}")
             if box:

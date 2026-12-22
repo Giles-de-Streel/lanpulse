@@ -1924,8 +1924,12 @@ function lgLoad() {
 }
 function lgChart(rows) {
   // hourly internet latency, oldest left; a gap where there's no reading
-  const pts = rows.filter((r) => r.cat === "internet" && r.kind === "reading" && r.ms != null && r.src.startsWith("Uptime Kuma"))
-    .sort((a, b) => a.t - b.t);
+  // ping latency only (not name-lookup or web response times), from the internet check with the most hours
+  const lat = rows.filter((r) => r.cat === "internet" && r.kind === "reading" && r.ms != null && r.src.startsWith("Uptime Kuma") && r.msg.startsWith("latency"));
+  const n = {};
+  for (const r of lat) n[r.item] = (n[r.item] || 0) + 1;
+  const best = Object.keys(n).sort((a, b) => (/^internet$/i.test(b) - /^internet$/i.test(a)) || n[b] - n[a])[0];
+  const pts = lat.filter((r) => r.item === best).sort((a, b) => a.t - b.t);
   if (pts.length < 3) return "";
   const W = 600, H = 90, t0 = pts[0].t, t1 = pts[pts.length - 1].t, hi = Math.max(50, ...pts.map((p) => p.ms)) * 1.1;
   const xOf = (t) => ((t - t0) / Math.max(1, t1 - t0)) * W, yOf = (v) => H - 4 - (v / hi) * (H - 8);
