@@ -1742,7 +1742,7 @@ def walk_results():
         return []
 
 
-def _num(v, lo, hi, nd=1):
+def _clamp(v, lo, hi, nd=1):
     try:
         v = float(v)
     except (TypeError, ValueError):
@@ -1755,9 +1755,9 @@ def walk_add(req, ip):
     txt = lambda k, n: " ".join(str(req.get(k) or "").split())[:n] or None
     row = {"id": secrets.token_hex(6), "t": int(time.time()), "ip": ip,
            "spot": txt("spot", 60) or "(no name)", "device": txt("device", 60),
-           "down_mbps": _num(req.get("down_mbps"), 0, 100000), "up_mbps": _num(req.get("up_mbps"), 0, 100000),
-           "ping_ms": _num(req.get("ping_ms"), 0, 60000), "jitter_ms": _num(req.get("jitter_ms"), 0, 60000),
-           "rssi": _num(req.get("rssi"), -120, 0, 0), "band": txt("band", 8), "node": txt("node", 60),
+           "down_mbps": _clamp(req.get("down_mbps"), 0, 100000), "up_mbps": _clamp(req.get("up_mbps"), 0, 100000),
+           "ping_ms": _clamp(req.get("ping_ms"), 0, 60000), "jitter_ms": _clamp(req.get("jitter_ms"), 0, 60000),
+           "rssi": _clamp(req.get("rssi"), -120, 0, 0), "band": txt("band", 8), "node": txt("node", 60),
            "link": txt("link", 12)}
     rows = (walk_results() + [row])[-WALK_KEEP:]
     _write_private(WALK_FILE, rows)
@@ -1782,26 +1782,26 @@ def clean_report(req, ip):
         if not isinstance(n, dict):
             continue
         bssid = str(n.get("bssid") or "").lower()
-        f = _num(n.get("freq_mhz"), 0, 8000)
+        f = _clamp(n.get("freq_mhz"), 0, 8000)
         if not mac.fullmatch(bssid) or bssid in seen or not f or not 2400 <= f <= 7200:
             continue
         seen.add(bssid)
         band, chan = _freq_band(f)
         sec = txt(n.get("security"), 20) or "?"
         nets.append({"bssid": bssid, "ssid": txt(n.get("ssid"), 32), "band": band, "channel": chan,
-                     "signal_dbm": _num(n.get("signal_dbm"), -120, 0, 0), "secure": sec != "Open", "security": sec,
-                     "width_mhz": int(_num(n.get("width_mhz"), 20, 320, 0) or 0) or None,
-                     "utilisation_pct": _num(n.get("utilisation_pct"), 0, 100, 0),
-                     "stations": int(_num(n.get("stations"), 0, 9999, 0) or 0) if n.get("stations") is not None else None,
+                     "signal_dbm": _clamp(n.get("signal_dbm"), -120, 0, 0), "secure": sec != "Open", "security": sec,
+                     "width_mhz": int(_clamp(n.get("width_mhz"), 20, 320, 0) or 0) or None,
+                     "utilisation_pct": _clamp(n.get("utilisation_pct"), 0, 100, 0),
+                     "stations": int(_clamp(n.get("stations"), 0, 9999, 0) or 0) if n.get("stations") is not None else None,
                      "phy": txt(n.get("phy"), 24)})
     c = req.get("connected") if isinstance(req.get("connected"), dict) else None
     conn = None
     if c and mac.fullmatch(str(c.get("bssid") or "").lower()):
-        f = _num(c.get("freq_mhz"), 0, 8000)
+        f = _clamp(c.get("freq_mhz"), 0, 8000)
         conn = {"ssid": txt(c.get("ssid"), 32), "bssid": str(c["bssid"]).lower(), "phy": txt(c.get("phy"), 24),
                 "band": _freq_band(f)[0] if f and f >= 2400 else None, "channel": _freq_band(f)[1] if f and f >= 2400 else None,
-                "signal_dbm": _num(c.get("signal_dbm"), -120, 0, 0), "rx_mbps": _num(c.get("rx_mbps"), 0, 100000, 0),
-                "tx_mbps": _num(c.get("tx_mbps"), 0, 100000, 0)}
+                "signal_dbm": _clamp(c.get("signal_dbm"), -120, 0, 0), "rx_mbps": _clamp(c.get("rx_mbps"), 0, 100000, 0),
+                "tx_mbps": _clamp(c.get("tx_mbps"), 0, 100000, 0)}
     return {"id": host.lower(), "host": host, "ip": ip, "adapter": txt(req.get("adapter"), 80), "os": txt(req.get("os"), 60),
             "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
             "connected": conn, "networks": nets}
