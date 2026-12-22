@@ -621,8 +621,9 @@ class Kuma:
 
     def attach_notifications(self):
         # phone alerts etc.: every default notification goes on every monitor (as kuma-apply.sh does),
-        # except the ones switched off on the dashboard's Alerts page
+        # except the ones switched off on the dashboard's Alerts page; ntfy pushes carry the details tag
         apply_alert_mutes(self.con)
+        ntfy_templates(self.con)
 
     def status_page(self, title):
         """Build (or rebuild) the status page the dashboard reads, with this network's name as its title.
@@ -1321,8 +1322,62 @@ def handle_identify(req):
     return {"ok": True, "asked": int(now), "busy": rc == 0}
 
 
+# Phone alerts with details: Uptime Kuma's own push only has the monitor's name and "no reply". The collector
+# works out where each watched device is (place, floor plan, connection, walk test there) and sends it here;
+# it is kept as a "lanpulse-where" tag on each monitor, and Kuma's ntfy template prints that tag under the
+# message. Kuma looks tags and notification settings up when it sends, so no restart is needed.
+WHERE_TAG = "lanpulse-where"
+NTFY_TITLE = "{{ name }} {{ status }}"
+NTFY_MESSAGE = ("{{ heartbeatJSON.msg }}{% for t in monitorJSON.tags %}{% if t.name == \"lanpulse-where\" %}\n"
+                "{{ t.value }}{% endif %}{% endfor %}")
+
+
+def ntfy_templates(con):
+    """Turn on the details template on each ntfy notification, unless someone wrote their own template."""
+    n = 0
+    for nid, cfg in con.execute("SELECT id, config FROM notification").fetchall():
+        try:
+            c = json.loads(cfg or "{}")
+        except ValueError:
+            continue
+        if c.get("type") != "ntfy":
+            continue
+        mine = not c.get("ntfyUseTemplate") or WHERE_TAG in (c.get("ntfyCustomMessage") or "")
+        if mine and (c.get("ntfyCustomMessage"), c.get("ntfyCustomTitle")) != (NTFY_MESSAGE, NTFY_TITLE):
+            c.update(ntfyUseTemplate=True, ntfyCustomTitle=NTFY_TITLE, ntfyCustomMessage=NTFY_MESSAGE)
+            con.execute("UPDATE notification SET config=? WHERE id=?", (json.dumps(c), nid))
+            n += 1
+    return n
+
+
+def handle_alert_details(req):
+    """{"details": {"<monitor id>": "text"}}: replace every monitor's details tag."""
+    d = req.get("details")
+    if not isinstance(d, dict) or len(d) > 1000:
+        return {"ok": False, "error": "bad details"}
+    clean = {int(k): re.sub(r"[\x00-\x09\x0b-\x1f\x7f]", " ", str(v))[:900]
+             for k, v in d.items() if str(k).isdigit() and isinstance(v, str) and v.strip()}
+    if not os.path.exists(KUMA_DB):
+        return {"ok": False, "error": "Uptime Kuma isn't set up yet"}
+    con = sqlite3.connect(KUMA_DB, timeout=30)      # safe while Kuma runs (small writes, as apply_alert_mutes)
+    try:
+        r = con.execute("SELECT id FROM tag WHERE name=?", (WHERE_TAG,)).fetchone()
+        tid = r[0] if r else con.execute("INSERT INTO tag (name, color) VALUES (?, ?)", (WHERE_TAG, "#12397a")).lastrowid
+        have = {m for (m,) in con.execute("SELECT id FROM monitor")}
+        con.execute("DELETE FROM monitor_tag WHERE tag_id=?", (tid,))
+        rows = [(m, tid, v) for m, v in clean.items() if m in have]
+        con.executemany("INSERT INTO monitor_tag (monitor_id, tag_id, value) VALUES (?, ?, ?)", rows)
+        tpl = ntfy_templates(con)
+        con.commit()
+    finally:
+        con.close()
+    return {"ok": True, "monitors": len(rows), "templates": tpl}
+
+
 def handle(req):
     kind = req.get("type")
+    if kind == "alert_details":
+        return handle_alert_details(req)
     if kind == "display":
         return handle_display(req)
     if kind == "identify":

@@ -268,6 +268,11 @@ function renderQuick(items, x) {
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("floorplan")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
       <b>Floor plan</b><span>${plans.length ? `${plans.length} picture${plans.length === 1 ? "" : "s"} · ${n} pin${n === 1 ? "" : "s"}` : "add a picture of the building, pin places on it"}</span><i aria-hidden="true">↗</i></a>`);
   }
+  if (!KIOSK) {
+    const probs = (x.history?.changes || []).filter((c) => (c.s === "down" || c.s === "warn") && Date.now() - tsOf(c.t) < 86400_000).length;
+    el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("logs")}" target="_blank" rel="noopener">
+      <b>Logs</b><span>${probs ? `${probs} warning${probs === 1 ? "" : "s"} in 24 h · ` : ""}internet latency, changes, readings · searchable</span><i aria-hidden="true">↗</i></a>`);
+  }
   if (x.netcheck || x.clients || x.devices || x.speed || x.uplink) {
     const on = (x.devices || x.clients) ? mergedDevices(x).filter((d) => d.online).length : 0;
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("details")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
@@ -1826,7 +1831,7 @@ function renderView(snap) {
   const v = $("#view");
   v.hidden = false;
   const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "airspace" ? "Wi-Fi airspace" : VIEW === "details" ? "Details" : VIEW === "history" ? "History"
-    : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : VIEW === "diagram" ? "Network diagram" : VIEW === "walk" ? "Places and Wi-Fi walk test" : VIEW === "floorplan" ? "Floor plan" : "Devices on the network";
+    : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : VIEW === "diagram" ? "Network diagram" : VIEW === "walk" ? "Places and Wi-Fi walk test" : VIEW === "floorplan" ? "Floor plan" : VIEW === "logs" ? "Logs" : "Devices on the network";
   document.title = `${title} · ${site.name || "lanpulse"}`;
   $("#site-name").textContent = title;
   $("#site-desc").textContent = site.name || "";
@@ -1836,6 +1841,7 @@ function renderView(snap) {
   if (VIEW === "alerts") { viewAlerts(x); return; }
   if (VIEW === "walk") { viewWalk(x); return; }
   if (VIEW === "floorplan") { viewFloorplan(x); return; }
+  if (VIEW === "logs") { viewLogs(x); return; }
   if (VIEW === "diagram") { viewDiagram(snap); return; }
   if (VIEW === "details") { viewDetails(x); return; }
   if (!v.dataset.built) {
@@ -1848,7 +1854,7 @@ function renderView(snap) {
       ? [["all", "All"], ["online", "Online"], ["poor", "Poor"], ["weak", "Weak"], ["fair", "Fair"], ["good", "Good"], ["excellent", "Excellent"]]
       : [["all", "All"], ["online", "Online"], ["new", "New"], ["offline", "Offline"], ["wired", "Wired"], ["wifi", "Wi-Fi"], ["weak", "Weak signal"], ["unnamed", "Unnamed"]];
     const tools = (VIEW === "devices" ? `<a class="button ghost" href="${pageHref("tools")}">Network tools</a>` : "")
-      + (VIEW === "history" ? "" : `<a class="button ghost" href="${pageHref("diagram")}">Network diagram</a>`);
+      + (VIEW === "history" ? `<a class="button ghost" href="${pageHref("logs")}">Logs</a>` : `<a class="button ghost" href="${pageHref("diagram")}">Network diagram</a>`);
     v.innerHTML = `
       <div class="view-bar">${back}${tools}
         <input id="v-q" type="search" placeholder="${VIEW === "history" ? "Search by device or check name…" : VIEW === "airspace" ? "Search network name, access point, channel, security…" : "Search name, IP, MAC, maker, access point…"}" autocomplete="off" value="${esc(viewState.q)}">
@@ -1874,6 +1880,130 @@ function renderView(snap) {
     }
   }
   (VIEW === "wifi" ? viewWifi : VIEW === "airspace" ? viewAirspace : VIEW === "history" ? viewHistory : viewDevices)(x);
+}
+
+// ---------------------------------------------------------------- Logs (?view=logs)
+// One searchable timeline: status changes, hourly latency (internet, router, name lookups, watched devices),
+// each network check's readings (internet signal, loss, jitter), speed tests, new devices, walk tests.
+// The lanpulse machine assembles it (api/logs); history goes back as far as each source keeps it.
+const LG = { days: [1, 7, 30].includes(+params.get("days")) ? +params.get("days") : 7, data: null, at: 0, loading: false,
+             q: params.get("q") || "", cat: "all", type: "all", shown: 300 };
+const LG_CATS = [["all", "Everything"], ["internet", "Internet"], ["network", "Router & network"], ["wifi", "Wi-Fi"], ["devices", "Devices"], ["box", "lanpulse machine"]];
+const LG_TYPES = [["all", "All"], ["problems", "Problems"], ["change", "Changes"], ["reading", "Readings"], ["event", "Events"]];
+const LG_CAT_NAME = Object.fromEntries(LG_CATS);
+function lgDemoRows(x) {                            // demo: the same timeline, from what the demo snapshot carries
+  const rows = [], from = Date.now() / 1000 - LG.days * 86400, h = x.history || {};
+  const lvl = { down: "bad", warn: "warn", up: "ok", restart: "warn" };
+  for (const e of [...(h.events || []), ...(h.changes || [])]) {
+    const t = tsOf(e.t) / 1000;
+    const id = e.id || "", kuma = id.startsWith("kuma-");
+    const cat = id.startsWith("box-") ? "box" : kuma ? (/^(internet|websites|name lookups)/i.test(e.name || "") ? "internet" : /router|mesh|switch|access point/i.test(e.name || "") ? "network" : "devices")
+      : /^(node-|router-)|net-(dhcp|upnp|loss-gw)/.test(id) ? "network" : /net-(airspace|utilization|weak)/.test(id) ? "wifi" : "internet";
+    const word = { up: kuma ? "up" : "back to normal", down: kuma ? "down" : "problem", warn: "warning", restart: "restarted" }[e.s] || e.s;
+    if (t >= from) rows.push({ t, cat, lvl: lvl[e.s] || "info", kind: "change", item: e.name, src: kuma ? "Uptime Kuma" : "lanpulse checks", msg: `${word}${e.msg ? `: ${e.msg}` : ""}` });
+  }
+  for (const r of x.speed?.history || []) {
+    const t = tsOf(r.at) / 1000;
+    if (t >= from) rows.push({ t, cat: "internet", lvl: "info", kind: "reading", item: "Speed test", src: "Speedtest Tracker",
+      msg: `${Math.round(r.down_mbps)} down / ${Math.round(r.up_mbps)} up Mbps, ping ${Math.round(r.ping_ms)} ms` });
+  }
+  for (let k = 0; k < LG.days * 24; k++) {          // made-up hourly internet latency
+    const t = Math.floor(Date.now() / 3600_000) * 3600 - k * 3600, ms = Math.round(28 + 9 * Math.sin(k / 4) + (k % 17 === 3 ? 60 : 0));
+    rows.push({ t, cat: "internet", lvl: k % 17 === 3 ? "warn" : "info", kind: "reading", item: "Internet", src: "Uptime Kuma, hourly", ms,
+      msg: `latency avg ${ms} ms (lowest ${ms - 8}, highest ${ms + 30}) · 60 checks${k % 17 === 3 ? ", 2 failed" : ", all answered"}` });
+  }
+  return rows.sort((a, b) => b.t - a.t);
+}
+function lgLoad() {
+  if (!SESSION || LG.loading) return;
+  LG.loading = true;
+  api(`api/logs?days=${LG.days}`).then(([r, j]) => {
+    if (r.ok) { LG.data = j; LG.at = Date.now(); }
+    else LG.error = r.status === 404 ? "this lanpulse machine needs the latest update (run Update lanpulse)" : j.error || `error ${r.status}`;
+  }).catch((e) => { LG.error = String(e.message || e); }).finally(() => { LG.loading = false; lgDraw(); });
+}
+function lgChart(rows) {
+  // hourly internet latency, oldest left; a gap where there's no reading
+  const pts = rows.filter((r) => r.cat === "internet" && r.kind === "reading" && r.ms != null && r.src.startsWith("Uptime Kuma"))
+    .sort((a, b) => a.t - b.t);
+  if (pts.length < 3) return "";
+  const W = 600, H = 90, t0 = pts[0].t, t1 = pts[pts.length - 1].t, hi = Math.max(50, ...pts.map((p) => p.ms)) * 1.1;
+  const xOf = (t) => ((t - t0) / Math.max(1, t1 - t0)) * W, yOf = (v) => H - 4 - (v / hi) * (H - 8);
+  let d = "", prev = null;
+  for (const p of pts) { d += `${prev != null && p.t - prev > 2 * 3600 ? "M" : d ? "L" : "M"}${xOf(p.t).toFixed(1)} ${yOf(p.ms).toFixed(1)} `; prev = p.t; }
+  const avg = pts.reduce((a, p) => a + p.ms, 0) / pts.length, worst = pts.reduce((a, p) => (p.ms > a.ms ? p : a));
+  return `<div class="lg-chart"><div class="lg-chart-h"><b>Internet latency</b> <span class="help">hourly average · usually ${Math.round(avg)} ms ·
+      worst hour ${Math.round(worst.ms)} ms (${esc(new Date(worst.t * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }))})</span></div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Internet latency over time">
+      <line x1="0" x2="${W}" y1="${yOf(avg).toFixed(1)}" y2="${yOf(avg).toFixed(1)}" class="lg-avg"/><path d="${d}" class="lg-line"/></svg>
+    <div class="lg-axis help"><span>${esc(new Date(t0 * 1000).toLocaleDateString([], { month: "short", day: "numeric" }))}</span><span>now</span></div></div>`;
+}
+function lgMatch(r, words) {
+  const hay = `${r.item} ${r.msg} ${r.src} ${LG_CAT_NAME[r.cat] || r.cat} ${r.lvl === "bad" ? "problem down" : r.lvl === "warn" ? "warning" : ""}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+function lgDraw() {
+  const x = LAST_SNAP?.extras || {};
+  const all = SESSION ? LG.data?.rows || [] : lgDemoRows(x);
+  const words = LG.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const inCat = all.filter((r) => LG.cat === "all" || r.cat === LG.cat);
+  const rows = inCat.filter((r) => (LG.type === "all" || (LG.type === "problems" ? r.lvl === "bad" || r.lvl === "warn" : r.kind === LG.type)) && lgMatch(r, words));
+  $("#lg-cats").querySelectorAll(".chip").forEach((c) => { const k = c.dataset.cat; c.classList.toggle("on", k === LG.cat); c.querySelector("span").textContent = k === "all" ? all.length : all.filter((r) => r.cat === k).length; });
+  $("#lg-types").querySelectorAll(".chip").forEach((c) => { const k = c.dataset.type; c.classList.toggle("on", k === LG.type);
+    c.querySelector("span").textContent = k === "all" ? inCat.length : inCat.filter((r) => (k === "problems" ? r.lvl === "bad" || r.lvl === "warn" : r.kind === k)).length; });
+  $("#lg-days").querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", +c.dataset.days === LG.days));
+  if (SESSION && !LG.data) {
+    $("#lg-summary").innerHTML = LG.error ? `<p class="warning">Couldn't load the logs: ${esc(LG.error)}</p>` : `<p class="help"><span class="spin"></span> Gathering the logs…</p>`;
+    $("#lg-table").innerHTML = "";
+    return;
+  }
+  const bad = all.filter((r) => r.lvl === "bad").length, warn = all.filter((r) => r.lvl === "warn").length;
+  const speeds = all.filter((r) => r.item === "Speed test" && /down/.test(r.msg));
+  $("#lg-summary").innerHTML = `${LG.cat === "all" || LG.cat === "internet" ? lgChart(all) : ""}
+    <p class="help">${all.length} entries in the last ${LG.days === 1 ? "24 hours" : `${LG.days} days`}: ${bad} problem${bad === 1 ? "" : "s"}, ${warn} warning${warn === 1 ? "" : "s"}${speeds.length ? `, ${speeds.length} speed test${speeds.length === 1 ? "" : "s"}` : ""}.
+      ${rows.length !== all.length ? `<b>${rows.length}</b> match.` : ""} Readings: hourly averages from Uptime Kuma and each network check (about every 10 minutes).
+      ${SESSION ? "" : "Demo: the hourly readings are made up."}</p>`;
+  const when = (t) => { const d = new Date(t * 1000); return `${d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })} <b>${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</b>`; };
+  const hl = (s) => { let o = esc(s); for (const w of words) o = o.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"), "<mark>$1</mark>"); return o; };
+  const shown = rows.slice(0, LG.shown);
+  $("#lg-table").innerHTML = rows.length ? `<div class="scroll"><table class="view-table lg-table"><thead><tr><th>When</th><th>Area</th><th>What</th><th>Details</th><th>From</th></tr></thead><tbody>
+    ${shown.map((r) => `<tr class="lg-${r.lvl} lg-k-${r.kind}"><td class="lg-when">${when(r.t)}</td><td><span class="lg-cat">${esc(LG_CAT_NAME[r.cat] || r.cat)}</span></td>
+      <td><span class="sdot ${r.lvl === "bad" ? "down" : r.lvl === "warn" ? "warn" : r.lvl === "ok" ? "up" : ""}"></span> <b>${hl(r.item)}</b></td><td class="dt-wrap">${hl(r.msg)}</td><td class="help">${esc(r.src)}</td></tr>`).join("")}
+    </tbody></table></div>
+    ${rows.length > shown.length ? `<p><button type="button" class="ghost" id="lg-more">Show ${Math.min(500, rows.length - shown.length)} more (${rows.length - shown.length} left)</button></p>` : ""}
+    ${LG.days < 30 ? `<p class="help">Need older entries? <button type="button" class="ghost small" data-days="30">Look back 30 days</button></p>` : ""}`
+    : `<p class="help">Nothing matches${words.length ? ` “${esc(LG.q)}”` : ""}.</p>`;
+  CSV = { name: `lanpulse-logs-${LG.days}d`, head: ["Time", "Area", "Level", "Type", "What", "Details", "From"],
+    rows: rows.map((r) => [isoOrEmpty(r.t * 1000), LG_CAT_NAME[r.cat] || r.cat, r.lvl, r.kind, r.item, r.msg, r.src]) };
+}
+function viewLogs(x) {
+  const v = $("#view");
+  if (v.dataset.logs !== "1") {
+    v.dataset.logs = "1";
+    const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>` : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
+    v.innerHTML = `
+      <div class="view-bar">${back}<a class="button ghost" href="${pageHref("history")}">History</a>
+        <input id="lg-q" type="search" placeholder="Search: internet, latency, jitter, camera, down, a device's name or address…" autocomplete="off" value="${esc(LG.q)}">
+        ${FROM_KIOSK_VIEW ? "" : `<button type="button" id="v-csv" class="ghost" title="Download what's shown below as a spreadsheet file">⬇ CSV</button>`}
+        <div class="chips" id="lg-days">${[[1, "24 hours"], [7, "7 days"], [30, "30 days"]].map(([d, l]) => `<button type="button" class="chip" data-days="${d}">${l}</button>`).join("")}</div>
+      </div>
+      <div class="chips lg-chips" id="lg-cats">${LG_CATS.map(([k, l]) => `<button type="button" class="chip" data-cat="${k}">${l} <span></span></button>`).join("")}</div>
+      <div class="chips lg-chips" id="lg-types">${LG_TYPES.map(([k, l]) => `<button type="button" class="chip" data-type="${k}">${l} <span></span></button>`).join("")}</div>
+      <div id="lg-summary"></div>
+      <div id="lg-table"></div>`;
+    $("#v-csv")?.addEventListener("click", downloadCsv);
+    let tq;
+    $("#lg-q").addEventListener("input", (e) => { clearTimeout(tq); tq = setTimeout(() => { LG.q = e.target.value; LG.shown = 300; lgDraw(); }, 150); });
+    v.addEventListener("click", (e) => {
+      const c = e.target.closest("[data-cat]"), t = e.target.closest("[data-type]"), d = e.target.closest("[data-days]");
+      if (c) { LG.cat = c.dataset.cat; LG.shown = 300; lgDraw(); }
+      else if (t) { LG.type = t.dataset.type; LG.shown = 300; lgDraw(); }
+      else if (d && +d.dataset.days !== LG.days) { LG.days = +d.dataset.days; LG.data = null; LG.shown = 300; lgLoad(); lgDraw(); }
+      else if (e.target.closest("#lg-more")) { LG.shown += 500; lgDraw(); }
+    });
+  }
+  if (SESSION && (!LG.data || Date.now() - LG.at > 120_000)) lgLoad();
+  lgDraw();
 }
 
 // CSV of what the current detail page shows (after search, filter and sort). Each view sets CSV.
@@ -3338,7 +3468,7 @@ function placeCard(p, c) {
   const mbps = (v) => (v == null ? "?" : `${v >= 100 ? Math.round(v) : v} Mbps`);
   const r = c.latest.get(p.toLowerCase()), ds = c.by.get(p.toLowerCase()) || [], v = r && wkVerdict(r), Q = c.Q;
   return `<div class="pl-card"><div class="pl-head"><b>📍 ${esc(p)}</b>
-      ${r ? `<span class="wk-v ${v[0]}">${v[1]}</span><span class="help">${mbps(r.down_mbps)} down · ${mbps(r.up_mbps)} up · ${esc(ago(new Date(r.t * 1000).toISOString()))}</span>`
+      ${r ? `<span class="wk-v ${v[0]}">${v[1]}</span><span class="help">${mbps(r.down_mbps)} down · ${mbps(r.up_mbps)} up · ${esc(ago(new Date(r.t * 1000).toISOString()))}${r.device ? ` · ${esc(r.device)}` : ""}</span>`
         : `<span class="help">not walk-tested yet</span>`}</div>
     ${c.scans.get(p.toLowerCase()) ? spotHeard(c.scans.get(p.toLowerCase())) : ""}
     <ul class="pl-devs">${ds.map((d) => { const q = Q[(d.mac || "").toUpperCase()]; return `<li><span class="sdot ${d.online ? "up" : ""}"></span><span class="pl-dn">${devLabel(d)}</span>
@@ -3379,7 +3509,25 @@ function wkLaptop() {
 // Carry a phone or laptop around and test at each spot: latency, download and upload between this device
 // and the lanpulse machine (wired, 1 Gbps), plus the signal the router reports for this device. It measures
 // this device's own Wi-Fi link, whatever its adapter can do. Results are kept on the lanpulse machine.
-const WK = { ip: null, busy: false, results: null, live: 0, demo: [] };
+const WK = { ip: null, busy: false, results: null, live: 0, demo: [], rev: 0, filter: "all", editing: null,
+             token: Math.random().toString(36).slice(2) + Date.now().toString(36) };
+const wkKey = (r) => (r.mac || r.ip || "").toUpperCase();          // one device's results, even if its address changes
+function wkMine() { const me = wkMe(); return (me?.mac || WK.ip || "").toUpperCase(); }
+async function wkTurn() {
+  // several people can walk at once; the speed part takes turns so two tests don't split the link between them
+  const me = wkMe(), name = me ? (me.name || me.hint || me.vendor || WK.ip) : WK.ip;
+  const end = Date.now() + 180_000;
+  for (;;) {
+    const [r, j] = await api("api/walk/turn", { method: "POST", body: JSON.stringify({ token: WK.token, device: name }) });
+    if (r.status === 404) return;                 // a lanpulse machine not updated yet: no turns, test straight away
+    if (!r.ok) throw new Error(j.error || `error ${r.status}`);
+    if (j.ok) return;
+    if (Date.now() > end) throw new Error(`${j.by || "another device"} is still testing; try again in a moment`);
+    wkProgress(`<span class="spin"></span> Waiting for <b>${esc(j.by || "another device")}</b> to finish its speed test (about ${j.wait} s): two tests at once would each measure half…`);
+    await new Promise((res) => setTimeout(res, 2000));
+  }
+}
+function wkTurnDone() { api("api/walk/turn", { method: "POST", body: JSON.stringify({ token: WK.token, done: true }) }).catch(() => {}); }
 const WK_SECS = 5;
 let WK_BLOB = null;
 function wkBlob() {
@@ -3477,12 +3625,16 @@ async function wkRun(spot) {
       const t0 = Date.now() / 1000 - 1;
       api("api/wifi/live", { method: "POST", body: "{}" }).catch(() => {});   // a fresh router reading for this spot
       WK.live = Date.now();
+      await wkTurn();
       wkProgress(`<span class="spin"></span> Measuring latency…`);
-      const p = await wkPing();
+      let p, down, up;
+      try {
+      p = await wkPing();
       wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · measuring download…`);
-      const down = await wkDown((v) => wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · download <b>${mbps(v)}</b>…`));
+      down = await wkDown((v) => wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · download <b>${mbps(v)}</b>…`));
       wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · download ${down != null ? mbps(down) : "?"} · measuring upload…`);
-      const up = await wkUp((v) => wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · download ${down != null ? mbps(down) : "?"} · upload <b>${mbps(v)}</b>…`));
+      up = await wkUp((v) => wkProgress(`<span class="spin"></span> Latency ${p.ping_ms} ms · download ${down != null ? mbps(down) : "?"} · upload <b>${mbps(v)}</b>…`));
+      } finally { wkTurnDone(); }                // the signal wait below doesn't need the turn
       wkProgress(`<span class="spin"></span> Asking the router for this device's signal…`);
       await refresh();
       const fresh = await wkFreshSignal(t0);
@@ -3492,7 +3644,7 @@ async function wkRun(spot) {
       const [r, j] = await api("api/walk/result", { method: "POST", body: JSON.stringify(body) });
       if (!r.ok) throw new Error(j.error || `error ${r.status}`);
       WK.results = j.results;
-      res = j.results[j.results.length - 1];
+      res = [...j.results].reverse().find((x) => x.ip === WK.ip && x.spot === spot) || j.results[j.results.length - 1];
     }
     const v = wkVerdict(res);
     wkProgress(`<b>${esc(spot)}:</b> download ${res.down_mbps != null ? mbps(res.down_mbps) : "?"}, upload ${res.up_mbps != null ? mbps(res.up_mbps) : "?"},
@@ -3507,42 +3659,79 @@ async function wkRun(spot) {
   }
 }
 function wkDraw() {
-  const rows = (SESSION ? [...(WK.results || [])].reverse() : WK.demo);
+  const all = (SESSION ? [...(WK.results || [])].reverse() : WK.demo);
+  const mine = wkMine();
+  const devs = new Map();                           // device key -> { name, n }
+  for (const r of all) { const k = wkKey(r); const d = devs.get(k) || { name: r.device || r.ip || "?", n: 0 }; d.n++; devs.set(k, d); }
+  if (WK.filter !== "all" && WK.filter !== "me" && !devs.has(WK.filter)) WK.filter = "all";
+  const rows = WK.filter === "all" ? all : all.filter((r) => wkKey(r) === (WK.filter === "me" ? mine : WK.filter));
   const me = wkMe(), l = me?.link;
   $("#wk-me").innerHTML = ON_BOX ? "" : !SESSION ? `<p class="help">Demo: the numbers are made up. On a lanpulse machine this measures the device you're holding.</p>`
     : `<p><b>This device:</b> ${me ? devLabel(me) : `<span class="mono">${esc(WK.ip || "…")}</span>`}${WK.ip ? ` <span class="help mono">${esc(WK.ip)}</span>` : ""}
        ${l ? ` · ${linkText(l)}` : ` · <span class="help">${LAST_SNAP?.extras?.clients ? "not in the router's list" : "connect the router (admin view) to see its signal"}</span>`}</p>
        ${l?.type === "wired" ? `<p class="warning">This device is on a cable: walk with a phone or a laptop on Wi-Fi instead.</p>` : ""}`;
   $("#wk-spots").innerHTML = knownPlaces().map((s) => `<option value="${esc(s)}">`).join("");
-  $("#wk-places").innerHTML = wkPlaces(rows);
+  $("#wk-places").innerHTML = wkPlaces(all);
   if (!$("#wk-laptop").innerHTML) $("#wk-laptop").innerHTML = wkLaptop();
-  if (!rows.length) { $("#wk-results").innerHTML = `<p class="help">No results yet.</p>`; CSV = { name: "walk-test", head: [], rows: [] }; return; }
+  const canDel = SESSION?.signed_in;
+  const chips = devs.size > 1 || WK.filter !== "all" ? `<div class="chips wk-devs" role="group" aria-label="Whose results">
+      <button type="button" class="chip${WK.filter === "all" ? " on" : ""}" data-wkf="all">Everyone <span>${all.length}</span></button>
+      ${mine && devs.has(mine) ? `<button type="button" class="chip${WK.filter === "me" ? " on" : ""}" data-wkf="me">This device <span>${devs.get(mine).n}</span></button>` : ""}
+      ${[...devs].filter(([k]) => k !== mine).map(([k, d]) => `<button type="button" class="chip${WK.filter === k ? " on" : ""}" data-wkf="${esc(k)}">${esc(d.name)} <span>${d.n}</span></button>`).join("")}
+      ${canDel && WK.filter !== "all" ? `<button type="button" class="ghost small" data-wkdeldev="${esc(WK.filter === "me" ? mine : WK.filter)}">Remove this device's results</button>` : ""}
+    </div>` : "";
+  if (!rows.length) { $("#wk-results").innerHTML = chips + `<p class="help">No results yet.</p>`; CSV = { name: "walk-test", head: [], rows: [] }; return; }
   const top = Math.max(1, ...rows.map((r) => r.down_mbps || 0));
   const bar = (v) => (v == null ? "" : `<span class="wk-bar"><i style="width:${Math.max(2, v * 100 / top).toFixed(0)}%"></i></span>`);
   const n = (v, unit) => (v == null ? "" : `${v >= 100 ? Math.round(v) : v} ${unit}`);
-  const canDel = SESSION?.signed_in;
-  $("#wk-results").innerHTML = `<div class="scroll"><table class="view-table wk-table"><thead><tr><th>Spot</th><th>Device</th><th>When</th><th>Download</th><th>Upload</th><th>Latency</th><th>Signal</th><th>Access point</th><th></th>${canDel ? "<th></th>" : ""}</tr></thead><tbody>
-    ${rows.map((r) => { const v = wkVerdict(r); return `<tr><td><b>${esc(r.spot)}</b></td><td>${esc(r.device || "")}</td><td class="dt-seen">${esc(ago(new Date(r.t * 1000).toISOString()))}</td>
+  const editRow = (r) => `<tr class="wk-edit"><td colspan="${canDel ? 10 : 9}"><form data-wkedit="${esc(r.id)}">
+      <label>Spot <input name="spot" list="wk-spots" maxlength="60" required value="${esc(r.spot)}"></label>
+      <label>Device <input name="device" maxlength="60" value="${esc(r.device || "")}"></label>
+      <button type="submit" class="small">Save</button> <button type="button" class="ghost small" data-wkcancel>Cancel</button>
+      <span class="help">${esc(ago(new Date(r.t * 1000).toISOString()))} · <span class="mono">${esc(r.ip || "")}${r.mac ? ` · ${esc(r.mac)}` : ""}</span></span></form></td></tr>`;
+  $("#wk-results").innerHTML = chips + `<div class="scroll"><table class="view-table wk-table"><thead><tr><th>Spot</th><th>Device</th><th>When</th><th>Download</th><th>Upload</th><th>Latency</th><th>Signal</th><th>Access point</th><th></th>${canDel ? "<th></th>" : ""}</tr></thead><tbody>
+    ${rows.map((r) => { if (canDel && WK.editing === r.id) return editRow(r); const v = wkVerdict(r); return `<tr${wkKey(r) === mine && mine ? ` class="wk-mine"` : ""}><td><b>${esc(r.spot)}</b></td><td>${esc(r.device || r.ip || "")}${wkKey(r) === mine && mine ? ` <span class="chip">you</span>` : ""}${r.edited ? `<div class="dt-sub">edited</div>` : ""}</td><td class="dt-seen">${esc(ago(new Date(r.t * 1000).toISOString()))}</td>
       <td>${n(r.down_mbps, "Mbps")}${bar(r.down_mbps)}</td><td>${n(r.up_mbps, "Mbps")}</td><td>${n(r.ping_ms, "ms")}${r.jitter_ms != null ? `<div class="dt-sub">± ${r.jitter_ms} ms</div>` : ""}</td>
       <td>${r.rssi != null ? (r.signal_old ? `<span class="help" title="The router hadn't reported a new reading by the end of the test; this one is from before it, maybe from the previous spot">${r.rssi} dBm<div class="dt-sub">earlier reading</div></span>` : `<span class="${r.rssi < WEAK_RSSI ? "weak" : ""}">${r.rssi} dBm</span>`) : r.link === "wired" ? "cable" : ""}${r.band ? `<div class="dt-sub">${esc(r.band)} GHz</div>` : ""}</td>
       <td class="dt-wrap">${esc(r.node || "")}</td><td><span class="wk-v ${v[0]}">${v[1]}</span></td>
-      ${canDel ? `<td><button type="button" class="ghost small" data-wkdel="${esc(r.id)}" title="Remove this result">×</button></td>` : ""}</tr>`; }).join("")}
+      ${canDel ? `<td class="wk-act"><button type="button" class="ghost small" data-wkeditbtn="${esc(r.id)}" title="Change the spot or device name">✎</button><button type="button" class="ghost small" data-wkdel="${esc(r.id)}" title="Remove this result">×</button></td>` : ""}</tr>`; }).join("")}
     </tbody></table></div>
-    ${canDel ? `<p><button type="button" class="ghost small" data-wkdel="*">Clear all results</button></p>` : ""}
+    ${canDel ? `<p><button type="button" class="ghost small" data-wkdel="*">Clear all results</button></p>` : SESSION && all.length ? `<p class="help">The administrator can correct or remove results (sign in).</p>` : ""}
     <p class="help">Speeds are between this device and the lanpulse machine over your own network (not the internet), so they show
       how good the Wi-Fi is at each spot. Signal is the router's reading for this device, taken during the test
       (each test waits for one; "earlier reading" means none came in time and it isn't counted).
       Good spot: 100 Mbps or more and signal −67 dBm or better; poor: under 25 Mbps or below −75 dBm.
       Latency only counts above 150 ms: phones save power on Wi-Fi and add 20–40 ms even at a good spot.</p>`;
-  CSV = { name: "walk-test", head: ["Spot", "Device", "Time", "Download (Mbps)", "Upload (Mbps)", "Latency (ms)", "Jitter (ms)", "Signal (dBm)", "Band (GHz)", "Access point", "Verdict"],
-    rows: rows.map((r) => [r.spot, r.device || "", isoOrEmpty(r.t * 1000), r.down_mbps ?? "", r.up_mbps ?? "", r.ping_ms ?? "", r.jitter_ms ?? "", r.rssi != null ? `${r.rssi}${r.signal_old ? " (earlier)" : ""}` : "", r.band ?? "", r.node || "", wkVerdict(r)[1]]) };
+  CSV = { name: "walk-test", head: ["Spot", "Device", "Device MAC", "Time", "Download (Mbps)", "Upload (Mbps)", "Latency (ms)", "Jitter (ms)", "Signal (dBm)", "Band (GHz)", "Access point", "Verdict"],
+    rows: rows.map((r) => [r.spot, r.device || "", r.mac || r.ip || "", isoOrEmpty(r.t * 1000), r.down_mbps ?? "", r.up_mbps ?? "", r.ping_ms ?? "", r.jitter_ms ?? "", r.rssi != null ? `${r.rssi}${r.signal_old ? " (earlier)" : ""}` : "", r.band ?? "", r.node || "", wkVerdict(r)[1]]) };
 }
 document.addEventListener("click", async (e) => {
+  const f = e.target.closest("[data-wkf]");
+  if (f) { WK.filter = f.dataset.wkf; wkDraw(); return; }
+  const ed = e.target.closest("[data-wkeditbtn]");
+  if (ed) { WK.editing = ed.dataset.wkeditbtn; wkDraw(); $(`[data-wkedit="${CSS.escape(WK.editing)}"] input`)?.focus(); return; }
+  if (e.target.closest("[data-wkcancel]")) { WK.editing = null; wkDraw(); return; }
+  const dd = e.target.closest("[data-wkdeldev]");
+  if (dd) {
+    if (dd.dataset.armed !== "1") { dd.dataset.armed = "1"; dd.textContent = "Click again to remove all of this device's results"; return; }
+    const [r, j] = await api("api/walk/delete", { method: "POST", body: JSON.stringify({ device: dd.dataset.wkdeldev }) });
+    if (r.ok) { WK.results = j.results; WK.filter = "all"; wkDraw(); }
+    return;
+  }
   const b = e.target.closest("[data-wkdel]");
   if (!b) return;
   if (b.dataset.wkdel === "*" && b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Click again to clear every result"; return; }
   const [r, j] = await api("api/walk/delete", { method: "POST", body: JSON.stringify(b.dataset.wkdel === "*" ? { all: true } : { id: b.dataset.wkdel }) });
   if (r.ok) { WK.results = j.results; wkDraw(); }
+});
+document.addEventListener("submit", async (e) => {
+  const f = e.target.closest("[data-wkedit]");
+  if (!f) return;
+  e.preventDefault();
+  const body = { id: f.dataset.wkedit, spot: canonPlace(f.spot.value.replace(/\s+/g, " ").trim()), device: f.device.value.trim() };
+  const [r, j] = await api("api/walk/edit", { method: "POST", body: JSON.stringify(body) });
+  if (r.ok) { WK.results = j.results; WK.editing = null; wkDraw(); }
+  else f.querySelector(".help").textContent = j.error || `error ${r.status}`;
 });
 function viewWalk(x) {
   const v = $("#view");
@@ -3577,13 +3766,17 @@ function viewWalk(x) {
   if (SESSION && !WK.asked) {                   // once the page knows it's on a lanpulse machine (SESSION loads separately)
     WK.asked = true;
     api("api/whoami").then(([r, j]) => { if (r.ok && j.ip) { WK.ip = j.ip.replace(/^::ffff:/, ""); if (!WK.busy) wkDraw(); } }).catch(() => {});
-    api("api/walk").then(([r, j]) => { if (r.ok) { WK.results = j.results || []; if (!WK.busy) wkDraw(); } }).catch(() => {});
+    api("api/walk").then(([r, j]) => { if (r.ok) { WK.results = j.results || []; WK.rev = j.rev || 0; if (!WK.busy) wkDraw(); } }).catch(() => {});
+  }
+  if (SESSION && WK.asked && x.walk?.rev && x.walk.rev !== WK.rev && !WK.busy && !WK.editing) {
+    WK.rev = x.walk.rev;
+    api("api/walk").then(([r, j]) => { if (r.ok) { WK.results = j.results || []; WK.rev = j.rev || WK.rev; if (!WK.busy && !WK.editing) wkDraw(); } }).catch(() => {});
   }
   if (SESSION && Date.now() - WK.live > 10 * 60_000) {      // router readings every minute while this page is open
     WK.live = Date.now();
     api("api/wifi/live", { method: "POST", body: "{}" }).catch(() => {});
   }
-  if (!WK.busy) wkDraw();
+  if (!WK.busy && !WK.editing) wkDraw();
 }
 
 // ---------------------------------------------------------------- floor plan (?view=floorplan)

@@ -1404,8 +1404,16 @@ class SettingsAPI(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass                                 # the page stops reading after a few seconds: expected
             return
+        if path == "/api/logs":                      # the Logs page: everything that happened, newest first
+            import logs
+            q = urllib.parse.parse_qs(self.path.partition("?")[2])
+            try:
+                days = int((q.get("days") or ["7"])[0])
+            except ValueError:
+                days = 7
+            return self._send(200, logs.query(LATEST.get("snap"), days, net_id(), walk_results(), log))
         if path == "/api/walk":                      # walk test results so far
-            return self._send(200, {"results": walk_results()})
+            return self._send(200, {"results": walk_results(), "rev": walk_rev()})
         if path == "/api/helper/wifi-scan.ps1":      # the Windows laptop scan helper, with this machine's address in it
             try:
                 body = helper_script(self.headers.get("X-Forwarded-Host") or self.headers.get("Host"),
@@ -1730,11 +1738,28 @@ class SettingsAPI(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "mac": mac, "place": place})
         if path == "/api/walk/result":                       # walk test: keep one result
             ip = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip() or self.client_address[0]
-            return self._send(200, {"ok": True, "results": walk_add(req, ip)})
-        if path == "/api/walk/delete":                       # walk test: remove one result or all (signed in)
+            rows = walk_add(req, ip)
+            WAKE.set()                                       # other walkers' pages see it at the next refresh
+            return self._send(200, {"ok": True, "results": rows})
+        if path == "/api/walk/turn":                         # walk test: take or give back the speed-test turn
+            tok = str(req.get("token") or "")[:40]
+            if not tok:
+                return self._send(400, {"error": "no token"})
+            return self._send(200, walk_turn(tok, " ".join(str(req.get("device") or "another device").split())[:60],
+                                             bool(req.get("done"))))
+        if path == "/api/walk/delete":                       # walk test: remove one result, one device's or all (signed in)
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first"})
-            rows = walk_keep([] if req.get("all") else [r for r in walk_results() if r.get("id") != req.get("id")])
+            rows = walk_drop(req.get("id"), bool(req.get("all")), str(req.get("device") or "")[:40] or None)
+            WAKE.set()
+            return self._send(200, {"ok": True, "results": rows})
+        if path == "/api/walk/edit":                         # walk test: rename a result's spot or device (signed in)
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first"})
+            rows = walk_edit(req)
+            if rows is None:
+                return self._send(404, {"error": "That result is gone (someone removed it)"})
+            WAKE.set()
             return self._send(200, {"ok": True, "results": rows})
         if path == "/api/airspace/report/delete":            # forget a laptop's scan (signed in)
             if not self._signed_in():
@@ -1943,16 +1968,84 @@ def _clamp(v, lo, hi, nd=1):
     return round(min(hi, max(lo, v)), nd) if v == v else None
 
 
+# Several phones and laptops can walk at once: each result is kept with its own device (IP and MAC), the
+# results file is only changed under WALK_LOCK, and the speed part takes turns (WALK_TURN) because two
+# tests at the same moment share the lanpulse machine's link and would each measure about half.
+WALK_LOCK = threading.Lock()
+WALK_TURN = {"token": None, "by": None, "until": 0.0}
+WALK_TURN_SECS = 45                        # one speed test takes about 15 s; a page that vanishes frees it after this
+
+
+def walk_turn(token, device, done=False):
+    """Take (or give back) the speed-test turn. {"ok": true} or {"ok": false, "by", "wait"} while another runs."""
+    now = time.time()
+    with WALK_LOCK:
+        t = WALK_TURN
+        if done:
+            if t["token"] == token:
+                t.update(token=None, by=None, until=0.0)
+            return {"ok": True}
+        if t["token"] in (None, token) or now > t["until"]:
+            t.update(token=token, by=device, until=now + WALK_TURN_SECS)
+            return {"ok": True}
+        return {"ok": False, "by": t["by"], "wait": max(1, round(t["until"] - now))}
+
+
+def _mac_for(ip):
+    snap = LATEST.get("snap") or {}
+    ex = snap.get("extras") or {}
+    for d in (ex.get("clients") or []) + (ex.get("devices") or []):
+        if d.get("ip") == ip and d.get("mac"):
+            return d["mac"].upper()
+    return None
+
+
+def walk_rev():
+    try:
+        return os.stat(WALK_FILE).st_mtime_ns // 1000000
+    except OSError:
+        return 0
+
+
+def walk_edit(req):
+    """Admin: change a result's spot or device name. Returns the list, or None if there's no such result."""
+    txt = lambda k, n: " ".join(str(req.get(k) or "").split())[:n]
+    with WALK_LOCK:
+        rows = walk_results()
+        r = next((r for r in rows if r.get("id") == req.get("id")), None)
+        if r is None:
+            return None
+        if txt("spot", 60):
+            r["spot"] = txt("spot", 60)
+        if "device" in req:
+            r["device"] = txt("device", 60) or None
+        r["edited"] = int(time.time())
+        return walk_keep(rows)
+
+
+def walk_drop(rid=None, everything=False, device=None):
+    with WALK_LOCK:
+        rows = walk_results()
+        if everything:
+            rows = []
+        elif device:
+            rows = [r for r in rows if (r.get("mac") or r.get("ip")) != device]
+        else:
+            rows = [r for r in rows if r.get("id") != rid]
+        return walk_keep(rows)
+
+
 def walk_add(req, ip):
     """Store one walk-test result (numbers only, short texts) and return the list."""
     txt = lambda k, n: " ".join(str(req.get(k) or "").split())[:n] or None
-    row = {"id": secrets.token_hex(6), "t": int(time.time()), "ip": ip,
+    row = {"id": secrets.token_hex(6), "t": int(time.time()), "ip": ip, "mac": _mac_for(ip),
            "spot": txt("spot", 60) or "(no name)", "device": txt("device", 60),
            "down_mbps": _clamp(req.get("down_mbps"), 0, 100000), "up_mbps": _clamp(req.get("up_mbps"), 0, 100000),
            "ping_ms": _clamp(req.get("ping_ms"), 0, 60000), "jitter_ms": _clamp(req.get("jitter_ms"), 0, 60000),
            "rssi": _clamp(req.get("rssi"), -120, 0, 0), "band": txt("band", 8), "node": txt("node", 60),
            "link": txt("link", 12), "signal_old": bool(req.get("signal_old")), "net": net_id()}
-    return walk_keep(walk_results() + [row])
+    with WALK_LOCK:
+        return walk_keep(walk_results() + [row])
 
 
 def walk_summary():
@@ -1964,8 +2057,10 @@ def walk_summary():
     for r in rows:
         latest[r.get("spot")] = r
     spots = sorted(latest.values(), key=lambda r: r.get("t") or 0, reverse=True)[:30]
-    keep = ("spot", "t", "down_mbps", "up_mbps", "ping_ms", "rssi", "signal_old")
-    return {"count": len(rows), "last_t": rows[-1].get("t"), "spots": [{k: r.get(k) for k in keep} for r in spots]}
+    keep = ("spot", "t", "down_mbps", "up_mbps", "ping_ms", "rssi", "signal_old", "device")
+    return {"count": len(rows), "last_t": rows[-1].get("t"), "rev": walk_rev(),
+            "devices": len({r.get("mac") or r.get("ip") for r in rows}),
+            "spots": [{k: r.get(k) for k in keep} for r in spots]}
 
 
 def _freq_band(f):
@@ -2140,9 +2235,106 @@ def start_api():
     log(f"settings API on :{port}")
 
 
+# ---------------------------------------------------------------------- details for phone alerts
+# Each Uptime Kuma monitor's push gets where the device is and how it connects (netswitch.py keeps it as a
+# tag Kuma's ntfy template prints). Signals are rounded to 5 dBm so the text doesn't change every minute.
+ALERT_DETAILS = {"sent": None, "t": 0.0, "busy": False}
+DETAILS_EVERY = 120
+
+
+def _signal_word(r):
+    return "excellent" if r >= -50 else "good" if r >= -67 else "fair" if r >= -70 else "weak" if r >= -80 else "poor"
+
+
+def _mbps(v):
+    return "?" if v is None else f"{round(v)}" if v >= 100 else f"{v:g}"
+
+
+def alert_details(snap):
+    """{monitor id: text} for every Kuma monitor on the dashboard."""
+    ex = snap.get("extras") or {}
+    targets = kuma_targets()
+    clients, devs = ex.get("clients") or [], ex.get("devices") or []
+    ip_c = {c["ip"]: c for c in clients if c.get("ip")}
+    ip_d = {d["ip"]: d for d in devs if d.get("ip")}
+    name_c = {(c.get("name") or "").lower(): c for c in clients if c.get("name")}
+    name_d = {(d.get("name") or "").lower(): d for d in devs if d.get("name")}
+    places = {k.upper(): v for k, v in (ex.get("device_places") or {}).items()}
+    fp = ex.get("floorplans") or {}
+    plans = {p.get("id"): p.get("name") for p in fp.get("plans") or []}
+    pins = fp.get("pins") or {}
+    walk = {(s.get("spot") or "").lower(): s for s in (ex.get("walk") or {}).get("spots") or []}
+    site = SITE_NAME or (ex.get("network") or {}).get("name") or ""
+    box = next((a.get("ip") for a in (ex.get("box") or {}).get("ips") or [] if a.get("main")), None)
+    out = {}
+    for g in snap.get("groups", []):
+        for i in g.get("items", []):
+            if not str(i.get("id", "")).startswith("kuma-") or not str(i["id"])[5:].isdigit():
+                continue
+            host = targets.get(i["id"]) or ""
+            c = ip_c.get(host) or name_c.get(host.lower()) or {}
+            d = ip_d.get(host) or name_d.get(host.lower()) or {}
+            mac = (c.get("mac") or d.get("mac") or "").upper()
+            lines = []
+            place = places.get(mac) if mac else None
+            if place:
+                pin = pins.get(f"p:{place}") or pins.get(f"n:{mac}")
+                lines.append(f"📍 {place}" + (f" (on the {plans[pin['plan']]} floor plan)" if pin and plans.get(pin.get("plan")) else ""))
+                w = walk.get(place.lower())
+                if w:
+                    lines.append(f"Walk test there: {_mbps(w.get('down_mbps'))} Mbps down, {_mbps(w.get('up_mbps'))} up"
+                                 + (f", signal {w['rssi']} dBm" if w.get("rssi") is not None else ""))
+            link = c.get("link") or i.get("link") or {}
+            if link.get("type") == "wifi":
+                r = link.get("rssi")
+                lines.append("Wi-Fi" + (f" {link['band']} GHz" if link.get("band") else "") +
+                             (f" to {link['node']}" if link.get("node") else "") +
+                             (f" · last signal about {int(5 * round(r / 5))} dBm ({_signal_word(r)})" if r is not None else ""))
+            elif link.get("type") == "wired":
+                lines.append("Cable" + (f" to {link['node']}" if link.get("node") else ""))
+            who = [x for x in (d.get("hint") and f"probably {d['hint']}", d.get("vendor")) if x]
+            lines.append(" · ".join([x for x in (g.get("name"), host, mac) if x] + who[:1]))
+            if site:
+                lines.append(f"Site: {site}")
+            if box:
+                lines.append(f"http://{box}/" + (f"?view=devices&q={mac.lower()}" if mac else ""))
+            out[str(i["id"])[5:]] = "\n".join(lines)
+    return out
+
+
+def push_alert_details(snap):
+    """Hand changed details to netswitch.py (in the background; at most every DETAILS_EVERY seconds)."""
+    try:
+        d = alert_details(snap)
+    except Exception as e:
+        log(f"alert details: {e}")
+        return
+    a = ALERT_DETAILS
+    if not d or d == a["sent"] or a["busy"] or (a["sent"] is not None and time.time() - a["t"] < DETAILS_EVERY):
+        return
+    a.update(busy=True, t=time.time())
+
+    def go():
+        try:
+            res = host_request({"type": "alert_details", "details": d}, wait=60)
+            if res and res.get("ok"):
+                a["sent"] = d
+            else:
+                log(f"alert details not saved: {(res or {}).get('error') or 'no answer'}")
+        finally:
+            a["busy"] = False
+    threading.Thread(target=go, daemon=True).start()
+
+
 def run_once():
     snap = build_snapshot()
     LATEST["snap"] = snap
+    push_alert_details(snap)
+    try:                                           # the Logs page's own readings (internet signal, loss, jitter…)
+        import logs
+        logs.record(log)
+    except Exception as e:
+        log(f"logs: {e}")
     try:                                           # phone alerts for network checks and new devices
         import alerts
         from history import ntfy_targets

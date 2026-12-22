@@ -56,9 +56,24 @@ def _send(targets, title, body, tags, priority="default"):
     return True
 
 
-def _label(d):
+def _label(d, ex=None):
     who = d.get("name") or (f"probably {d['hint']}" if d.get("hint") else None) or d.get("vendor") or "unknown device"
-    return f"{who} ({d.get('ip') or '?'}, {(d.get('mac') or '').upper()})"
+    out = f"{who} ({d.get('ip') or '?'}, {(d.get('mac') or '').upper()})"
+    ex = ex or {}
+    mac = (d.get("mac") or "").upper()
+    c = next((c for c in ex.get("clients") or [] if (c.get("mac") or "").upper() == mac), None)
+    l = (c or {}).get("link") or {}
+    if l.get("type") == "wifi":
+        out += "\n  Wi-Fi" + (f" {l['band']} GHz" if l.get("band") else "") + (f" to {l['node']}" if l.get("node") else "") + \
+               (f", signal {round(l['rssi'])} dBm" if l.get("rssi") is not None else "")
+    elif l.get("type") == "wired":
+        out += "\n  Cable" + (f" to {l['node']}" if l.get("node") else "")
+    place = {k.upper(): v for k, v in (ex.get("device_places") or {}).items()}.get(mac)
+    if place:
+        out += f"\n  📍 {place}"
+    if d.get("vendor") and d.get("vendor") not in out:
+        out += f"\n  Made by {d['vendor']}"
+    return out
 
 
 def check(snap, targets, site=""):
@@ -112,7 +127,7 @@ def check(snap, targets, site=""):
         if fresh and sw.get("new_devices", True) is False:    # switched off: just remember them
             state["seen_new"] += [d["mac"].upper() for d in fresh]
         elif fresh:
-            body = "\n".join(_label(d) for d in fresh[:10]) + (f"\n…and {len(fresh) - 10} more" if len(fresh) > 10 else "")
+            body = "\n".join(_label(d, snap.get("extras")) for d in fresh[:10]) + (f"\n…and {len(fresh) - 10} more" if len(fresh) > 10 else "")
             if _send(targets, f"New device{'s' if len(fresh) > 1 else ''} on the network{where}", body, "new"):
                 state["seen_new"] += [d["mac"].upper() for d in fresh]
     else:                                   # first run, or nowhere to send: just learn the current state
