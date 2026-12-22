@@ -797,3 +797,19 @@ body:not(.kiosk) .tile { scroll-margin-top: 4rem; }        /* banner links to a 
 .as-tip { position: fixed; z-index: 50; max-width: 18rem; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px;
   padding: .45rem .65rem; font-size: .85rem; line-height: 1.35; box-shadow: 0 4px 14px #0003; pointer-events: none; }
 .as-h { font-size: 1rem; margin: 1rem 0 .3rem; }
+
+/* Devices page: alike devices folded into one row; "Identify now" */
+tr.dgroup { cursor: pointer; }
+tr.dgroup td { background: color-mix(in srgb, var(--card) 70%, transparent); }
+tr.dgroup .chip { font-size: .72rem; padding: .05rem .45rem; }
+tr.gm td:first-child { box-shadow: inset 3px 0 0 var(--line); }
+tr.gm td.dt-name { padding-left: 1.6rem; }
+button.linkish { background: none; border: 0; padding: 0 .3rem 0 0; margin: 0; color: inherit; font: inherit; cursor: pointer; box-shadow: none; }
+.dg-toggle { white-space: nowrap; cursor: pointer; }
+.dt-ident { white-space: nowrap; }
+button.linkbtn { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; font: inherit; color: var(--maint);
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+button.linkbtn:disabled { opacity: .5; cursor: default; }
+:root[data-theme="dark"] button.linkbtn { color: #8ab4ff; }
+.spin { display: inline-block; width: .8em; height: .8em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -.1em; animation: lp-spin .9s linear infinite; }
+@keyframes lp-spin { to { transform: rotate(360deg); } }
