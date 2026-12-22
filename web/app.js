@@ -3610,6 +3610,10 @@ async function fpPin(body) {
 }
 async function fpUpload(file, name) {
   const out = $("#fp-msg");
+  if (!SESSION?.signed_in) {                   // sign in first, then carry on with the same picture
+    AFTER_SIGNIN = () => fpUpload(file, name);
+    return openSignIn("Sign in to add a floor plan.");
+  }
   out.innerHTML = `<span class="spin"></span> Preparing the picture…`;
   try {
     // shrink big phone photos (and turn any format the browser can show into JPEG) before sending
@@ -3624,13 +3628,14 @@ async function fpUpload(file, name) {
     out.innerHTML = `<span class="spin"></span> Uploading…`;
     const r = await fetch(`api/floorplan/upload?name=${encodeURIComponent(name || "Floor plan")}`, { method: "POST", body: blob, credentials: "same-origin" });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 401) { out.textContent = ""; AFTER_SIGNIN = () => {}; return openSignIn("Sign in to add a floor plan."); }
+    if (r.status === 401) { out.textContent = ""; AFTER_SIGNIN = () => fpUpload(file, name); return openSignIn("Sign in to add a floor plan."); }
     if (!r.ok) throw new Error(j.error || `error ${r.status}`);
     FP.plan = j.id; FP.edit = true;
     out.innerHTML = `Added. Now pick a place or node below and tap where it is on the picture.`;
     await refresh();
   } catch (err) {
-    out.innerHTML = `<span class="weak">${esc(err.message || err)}</span>`;
+    out.innerHTML = `<span class="weak">${err instanceof TypeError ? "The upload was cut off before the lanpulse machine answered. Check this device is still on the same network and try again."
+      : esc(err.message || err)}</span>`;
   }
 }
 // No floor plan to hand? Sketch one: drag to draw each room as a box (snapped to a grid), tap a room to name it,

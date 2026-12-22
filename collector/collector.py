@@ -1297,6 +1297,15 @@ class SettingsAPI(BaseHTTPRequestHandler):
         except Exception:
             return None
 
+    def _drain(self, n, cap=64 << 20):
+        """Read and drop an upload we won't use (up to cap), so the answer reaches the browser."""
+        left = min(max(n, 0), cap)
+        while left > 0:
+            chunk = self.rfile.read(min(1 << 20, left))
+            if not chunk:
+                break
+            left -= len(chunk)
+
     def _signed_in(self):
         t = self._token()
         return SESSIONS.valid(t)
@@ -1452,15 +1461,18 @@ class SettingsAPI(BaseHTTPRequestHandler):
                 got += len(chunk)
             return self._send(200, {"bytes": got})
         if path == "/api/floorplan/upload":          # a floor plan picture (signed in), raw bytes, ?name=
-            if not self._signed_in():
-                return self._send(401, {"error": "Sign in as administrator first"})
+            # read the whole upload before answering, even a refusal: answering half-way through makes
+            # browsers report "Failed to fetch" instead of showing the answer
             try:
                 n = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 n = 0
             if not 0 < n <= FLOOR_MAX:
+                self._drain(n)
                 return self._send(400, {"error": f"The picture must be under {FLOOR_MAX >> 20} MB"})
             data = self.rfile.read(n)
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first"})
             kind = img_kind(data)
             if not kind:
                 return self._send(400, {"error": "That isn't a PNG, JPEG, WebP or GIF picture"})
@@ -1483,7 +1495,7 @@ class SettingsAPI(BaseHTTPRequestHandler):
         if path == "/api/airspace/report":           # a laptop's Wi-Fi scan (wifi-scan.ps1); up to 2 MB
             try:
                 n = int(self.headers.get("Content-Length") or 0)
-                req = json.loads(self.rfile.read(min(n, 2 << 20)) or b"{}") if n <= (2 << 20) else None
+                req = json.loads(self.rfile.read(n) or b"{}") if n <= (2 << 20) else self._drain(n)
             except ValueError:
                 req = None
             if not isinstance(req, dict):
