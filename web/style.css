@@ -861,3 +861,9 @@ button.linkbtn:disabled { opacity: .5; cursor: default; }
 .pk-tick { width: 1.2rem; flex: none; font-weight: 700; color: var(--up); }
 .pk-main { display: flex; flex-direction: column; }
 .pk-sub { color: var(--muted); font-size: .85rem; }
+
+.pl-heard { margin: .2rem 0 .5rem; font-size: .92rem; }
+.pl-heard ul { list-style: none; margin: .2rem 0 0; padding: 0; }
+.pl-heard li { padding: .1rem 0; }
+.pl-q { flex-basis: 100%; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; padding-left: 1.1rem; font-size: .88rem; }
+.pl-q .place-why { display: none; }

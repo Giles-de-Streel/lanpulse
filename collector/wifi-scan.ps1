@@ -16,6 +16,11 @@ PowerShell 7, no administrator rights needed.
   %LOCALAPPDATA%\lanpulse):   .\wifi-scan.ps1 -Every 30
   Stop repeating:    .\wifi-scan.ps1 -Remove
   Just look:         .\wifi-scan.ps1 -Show     (lists what it hears, sends nothing)
+  At a named spot:   .\wifi-scan.ps1 -Spot "North parking lot"
+  Walk around:       .\wifi-scan.ps1 -Walk     (asks for each spot's name, scans, sends, repeats)
+                     or: & ([scriptblock]::Create((irm http://<lanpulse machine>:8080/api/helper/wifi-scan.ps1))) -Walk
+  A spot scan shows, on the lanpulse machine's walk-test page, which of your access points (mesh nodes)
+  are heard there and how strongly, on each band: useful where a camera will go.
 
 Windows 11 asks for location permission before an app may see nearby Wi-Fi networks. If the scan
 comes back empty or refused, turn on Settings > Privacy & security > Location > "Let desktop apps
@@ -26,6 +31,8 @@ param(
     [int]$Every = 0,
     [switch]$Remove,
     [switch]$Show,
+    [string]$Spot = "",
+    [switch]$Walk,
     [switch]$Quiet
 )
 # Everything runs in its own scope and ends with "return", never "exit": run as "irm ... | iex" it must not
@@ -212,59 +219,103 @@ function Read-Ie([byte[]]$ie, [double]$mhz) {
     return $r
 }
 
-$all = @(); $conn = $null; $adapter = $null; $denied = $false
-foreach ($if in [LpWlan]::Interfaces()) {
-    $adapter = $if.Name
-    [void][LpWlan]::Scan($if.Id)
-    Start-Sleep -Seconds 5                                   # a fresh scan takes a few seconds
-    $rc = 0
-    $list = [LpWlan]::BssList($if.Id, [ref]$rc)
-    if ($rc -eq 5) { $denied = $true; continue }
-    foreach ($b in $list) {
-        $mhz = $b.FreqKhz / 1000.0
-        $info = Read-Ie $b.Ie $mhz
-        $all += [ordered]@{
-            bssid = $b.Bssid; ssid = $b.Ssid; freq_mhz = $mhz; signal_dbm = $b.Rssi
-            phy = $PhyNames[[int]$b.Phy]; security = $info.security; width_mhz = $info.width
-            utilisation_pct = $info.util; stations = $info.stations
+function Get-Scan {
+    $all = @(); $conn = $null; $adapter = $null; $denied = $false
+    foreach ($if in [LpWlan]::Interfaces()) {
+        $adapter = $if.Name
+        [void][LpWlan]::Scan($if.Id)
+        Start-Sleep -Seconds 5                                   # a fresh scan takes a few seconds
+        $rc = 0
+        $list = [LpWlan]::BssList($if.Id, [ref]$rc)
+        if ($rc -eq 5) { $denied = $true; continue }
+        foreach ($b in $list) {
+            $mhz = $b.FreqKhz / 1000.0
+            $info = Read-Ie $b.Ie $mhz
+            $all += [ordered]@{
+                bssid = $b.Bssid; ssid = $b.Ssid; freq_mhz = $mhz; signal_dbm = $b.Rssi
+                phy = $PhyNames[[int]$b.Phy]; security = $info.security; width_mhz = $info.width
+                utilisation_pct = $info.util; stations = $info.stations
+            }
         }
-    }
-    $c = [LpWlan]::Connection($if.Id)
-    if ($c) {
-        $mine = $list | Where-Object { $_.Bssid -eq $c.Bssid } | Select-Object -First 1
-        $conn = [ordered]@{
-            ssid = $c.Ssid; bssid = $c.Bssid; phy = $PhyNames[[int]$c.Phy]
-            rx_mbps = [Math]::Round($c.RxKbps / 1000); tx_mbps = [Math]::Round($c.TxKbps / 1000); quality_pct = $c.Quality
-            freq_mhz = if ($mine) { $mine.FreqKhz / 1000.0 } else { $null }; signal_dbm = if ($mine) { $mine.Rssi } else { $null }
+        $c = [LpWlan]::Connection($if.Id)
+        if ($c) {
+            $mine = $list | Where-Object { $_.Bssid -eq $c.Bssid } | Select-Object -First 1
+            $conn = [ordered]@{
+                ssid = $c.Ssid; bssid = $c.Bssid; phy = $PhyNames[[int]$c.Phy]
+                rx_mbps = [Math]::Round($c.RxKbps / 1000); tx_mbps = [Math]::Round($c.TxKbps / 1000); quality_pct = $c.Quality
+                freq_mhz = if ($mine) { $mine.FreqKhz / 1000.0 } else { $null }; signal_dbm = if ($mine) { $mine.Rssi } else { $null }
+            }
         }
+        if ($all.Count) { break }                                # the first adapter that hears anything
     }
-    if ($all.Count) { break }                                # the first adapter that hears anything
+
+    if ($denied -and -not $all.Count) {
+        Write-Host "Windows refused the scan: turn on Settings > Privacy & security > Location > 'Let desktop apps access your location', then run this again." -ForegroundColor Yellow
+        return $null
+    }
+    if (-not $adapter) { Write-Host "This computer has no Wi-Fi adapter." -ForegroundColor Yellow; return $null }
+    return @{ all = $all; conn = $conn; adapter = $adapter }
 }
 
-if ($denied -and -not $all.Count) {
-    Write-Host "Windows refused the scan: turn on Settings > Privacy & security > Location > 'Let desktop apps access your location', then run this again." -ForegroundColor Yellow
-    return
+function Send-Scan($sc, [string]$at) {
+    $all = $sc.all; $conn = $sc.conn; $adapter = $sc.adapter
+    $os = (Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue).Caption
+    $report = [ordered]@{ host = $env:COMPUTERNAME; adapter = $adapter; os = $os; connected = $conn; networks = $all; spot = $at; version = 1 }
+    $json = $report | ConvertTo-Json -Depth 5 -Compress
+    try {
+        $res = Invoke-RestMethod -UseBasicParsing -Method Post -Uri "$Box/api/airspace/report" -ContentType "application/json; charset=utf-8" `
+            -Body ([System.Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30
+    } catch {
+        Write-Host "Couldn't reach the lanpulse machine at $Box : $($_.Exception.Message)" -ForegroundColor Yellow
+        return $false
+    }
+    $six = @($all | Where-Object { $_.freq_mhz -gt 5925 }).Count
+    Say ("Sent {0} access points heard by {1} ({2}){3}. See them on the Wi-Fi airspace page: {4}/?view=airspace" -f `
+        $all.Count, $env:COMPUTERNAME, $adapter, $(if ($six) { ", $six on 6 GHz" } else { "" }), $Box)
+    return $true
 }
-if (-not $adapter) { Write-Host "This computer has no Wi-Fi adapter." -ForegroundColor Yellow; return }
+
+# Your own access points heard here (same network name as the one this laptop is connected to), strongest first
+function Show-Own($sc) {
+    $own = $sc.conn.ssid
+    $mine = @($sc.all | Where-Object { $own -and $_.ssid -eq $own } | Sort-Object { -$_.signal_dbm })
+    if (-not $mine.Count) { Write-Host "  None of your own access points heard (not connected to Wi-Fi?)" -ForegroundColor Yellow; return }
+    foreach ($n in $mine) {
+        $band = if ($n.freq_mhz -lt 3000) { "2.4" } elseif ($n.freq_mhz -lt 5925) { "5" } else { "6" }
+        $col = if ($n.signal_dbm -ge -67) { "Green" } elseif ($n.signal_dbm -ge -75) { "Yellow" } else { "Red" }
+        Write-Host ("  {0,-4} GHz  {1,4} dBm  {2}  {3}" -f $band, $n.signal_dbm, $n.bssid, $n.ssid) -ForegroundColor $col
+    }
+}
 
 if ($Show) {
+    $sc = Get-Scan
+    if (-not $sc) { return }
+    $all = $sc.all; $conn = $sc.conn
     $all | ForEach-Object { [pscustomobject]$_ } | Sort-Object { $_.freq_mhz -gt 5925 }, freq_mhz, signal_dbm -Descending |
         Format-Table ssid, bssid, freq_mhz, signal_dbm, width_mhz, phy, security, utilisation_pct, stations -AutoSize | Out-String -Width 200 | Write-Host
     if ($conn) { Write-Host ("Connected: {0} {1} MHz, {2} dBm, {3}, receive {4} Mbps" -f $conn.ssid, $conn.freq_mhz, $conn.signal_dbm, $conn.phy, $conn.rx_mbps) }
     return
 }
 
-$os = (Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue).Caption
-$report = [ordered]@{ host = $env:COMPUTERNAME; adapter = $adapter; os = $os; connected = $conn; networks = $all; version = 1 }
-$json = $report | ConvertTo-Json -Depth 5 -Compress
-try {
-    $res = Invoke-RestMethod -UseBasicParsing -Method Post -Uri "$Box/api/airspace/report" -ContentType "application/json; charset=utf-8" `
-        -Body ([System.Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30
-} catch {
-    Write-Host "Couldn't reach the lanpulse machine at $Box : $($_.Exception.Message)" -ForegroundColor Yellow
+
+if ($Walk) {
+    Write-Host "Walk mode: go to a spot (where a camera is or will go), type its name and press Enter." -ForegroundColor Cyan
+    Write-Host "Use the same names as on the walk-test page (e.g. 'North parking lot'). Just Enter to finish." -ForegroundColor Cyan
+    for (;;) {
+        $at = (Read-Host "Spot name").Trim()
+        if (-not $at) { break }
+        Write-Host "  Scanning..."
+        $sc = Get-Scan
+        if (-not $sc) { return }
+        Show-Own $sc
+        if (Send-Scan $sc $at) { Write-Host "  Sent to the lanpulse machine as '$at'." -ForegroundColor Cyan }
+    }
+    Write-Host "Done. See the spots on the walk-test page: $Box/?view=walk"
     return
 }
-$six = @($all | Where-Object { $_.freq_mhz -gt 5925 }).Count
-Say ("Sent {0} access points heard by {1} ({2}){3}. See them on the Wi-Fi airspace page: {4}/?view=airspace" -f `
-    $all.Count, $env:COMPUTERNAME, $adapter, $(if ($six) { ", $six on 6 GHz" } else { "" }), $Box)
+$sc = Get-Scan
+if (-not $sc) { return }
+if ($Spot) { Show-Own $sc }
+[void](Send-Scan $sc $Spot)
+
 }

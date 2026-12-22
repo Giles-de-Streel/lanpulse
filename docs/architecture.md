@@ -88,7 +88,7 @@ signed in with the administrator password (an HttpOnly session cookie).
 | `POST /api/walk/delete` | admin | `{id}` or `{all: true}` |
 | `POST /api/device/place` | anyone on the LAN | `{mac, place}`: where a device is ("Laundry room"; "" clears it), kept in settings `device_places`, shown as `extras.device_places`. Only a label, so no sign-in |
 | `GET /api/helper/wifi-scan.ps1` | anyone on the LAN | the Windows laptop scan helper (`collector/wifi-scan.ps1`) with this machine's address filled in |
-| `POST /api/airspace/report` | anyone on the LAN | a laptop's scan (up to 2 MB), checked field by field, saved as `config/airspace-reports/<computer>.json`; shown as `extras.airspace_reports` |
+| `POST /api/airspace/report` | anyone on the LAN | a laptop's scan (up to 2 MB), checked field by field, saved as `config/airspace-reports/<network>--<computer>.json`; shown as `extras.airspace_reports`. With `spot`, also kept in `config/spot-scans.json` and shown as `extras.spot_scans` |
 | `POST /api/airspace/report/delete` | admin | `{id}`: forget one laptop's scan |
 | `GET`/`POST /api/alerts` | admin | the Alerts page: on/off per watched device and check, new-device alerts, watch / stop watching |
 | `POST /api/alerts/test` | admin | send a test push to each ntfy topic |

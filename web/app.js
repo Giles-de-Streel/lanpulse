@@ -3184,6 +3184,7 @@ function knownPlaces() {
   const add = (p) => { if (p && !seen.has(p.toLowerCase())) seen.set(p.toLowerCase(), p); };
   Object.values(placeMap()).forEach(add);
   (LAST_SNAP?.extras?.walk?.spots || []).forEach((s) => add(s.spot));
+  (LAST_SNAP?.extras?.spot_scans || []).forEach((s) => add(s.spot));
   (WK.results || []).forEach((r) => add(r.spot));
   WK.demo.forEach((r) => add(r.spot));
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
@@ -3266,6 +3267,35 @@ document.addEventListener("click", async (e) => {
   }
 }, true);
 
+// Which router / mesh node an access point (BSSID) belongs to: same middle bytes as the node's MAC, last
+// byte close by (mesh systems number each band's radio from the node's own address).
+function nodeFor(bssid) {
+  const nodes = LAST_SNAP?.extras?.topology?.nodes || [];
+  const b = (bssid || "").toLowerCase().split(":").map((h) => parseInt(h, 16));
+  let best = null, gap = 33;
+  for (const n of nodes) {
+    const m = (n.mac || "").toLowerCase().split(":").map((h) => parseInt(h, 16));
+    if (m.length !== 6 || b.length !== 6 || m[1] !== b[1] || m[2] !== b[2] || m[3] !== b[3]) continue;
+    const d = Math.abs(((m[4] << 8) | m[5]) - ((b[4] << 8) | b[5]));
+    if (d < gap) { gap = d; best = n; }
+  }
+  return best;
+}
+// A laptop scan at this spot (wifi-scan.ps1 -Spot / -Walk): your access points heard there, by node and band.
+function spotHeard(s) {
+  const by = new Map();
+  for (const n of s.heard || []) {
+    const node = nodeFor(n.bssid), k = node ? node.name || node.mac : `access point ${n.bssid.toUpperCase()}`;
+    const e = by.get(k) || {};
+    if (e[n.band] == null || n.signal_dbm > e[n.band]) e[n.band] = n.signal_dbm;
+    by.set(k, e);
+  }
+  const cls = (v) => (v >= -67 ? "good" : v >= -75 ? "fair" : "poor");
+  const rows = [...by.entries()].sort((a, b) => Math.max(...Object.values(b[1])) - Math.max(...Object.values(a[1])))
+    .map(([k, e]) => `<li><b>${esc(k)}</b> ${["2.4", "5", "6"].filter((b) => e[b] != null).map((b) => `<span class="wk-v ${cls(e[b])}">${b} GHz ${Math.round(e[b])} dBm</span>`).join(" · ")}</li>`);
+  return `<div class="pl-heard"><span class="help">Heard here by ${esc(s.host)}, ${esc(ago(new Date(s.t * 1000).toISOString()))}:</span>
+    ${rows.length ? `<ul>${rows.join("")}</ul>` : `<span class="weak">none of your access points</span>`}</div>`;
+}
 // Places on the walk test page: each place's latest test next to the devices that live there.
 function wkPlaces(results) {
   const devs = LAST_SNAP ? mergedDevices(LAST_SNAP.extras || {}) : [];
@@ -3274,22 +3304,41 @@ function wkPlaces(results) {
   const by = new Map(), latest = new Map();
   for (const d of devs) { const p = placeOf(d).toLowerCase(); if (p) by.set(p, [...(by.get(p) || []), d]); }
   for (const r of [...results].sort((a, b) => a.t - b.t)) latest.set((r.spot || "").toLowerCase(), r);
+  const scans = new Map((LAST_SNAP?.extras?.spot_scans || []).map((s) => [s.spot.toLowerCase(), s]));
+  const Q = LAST_SNAP?.extras?.wifi_quality || {};
   const mbps = (v) => (v == null ? "?" : `${v >= 100 ? Math.round(v) : v} Mbps`);
   const cards = places.map((p) => {
     const r = latest.get(p.toLowerCase()), ds = by.get(p.toLowerCase()) || [], v = r && wkVerdict(r);
     return `<div class="pl-card"><div class="pl-head"><b>📍 ${esc(p)}</b>
         ${r ? `<span class="wk-v ${v[0]}">${v[1]}</span><span class="help">${mbps(r.down_mbps)} down · ${mbps(r.up_mbps)} up · ${esc(ago(new Date(r.t * 1000).toISOString()))}</span>`
           : `<span class="help">not walk-tested yet</span>`}</div>
-      <ul class="pl-devs">${ds.map((d) => `<li><span class="sdot ${d.online ? "up" : ""}"></span><span class="pl-dn">${devLabel(d)}</span>
-        <span class="help">${d.online ? (d.link?.rssi != null ? `<span class="${d.link.rssi < WEAK_RSSI ? "weak" : ""}">${Math.round(d.link.rssi)} dBm</span>${d.link.node ? ` to ${esc(d.link.node)}` : ""}` : d.link?.type === "wired" ? "cable" : "online") : "offline"}</span>
-        ${canPlace() ? `<button type="button" class="ghost small" data-unplace="${esc(d.mac.toUpperCase())}" title="Not in ${esc(p)}" aria-label="Take out of ${esc(p)}">×</button>` : ""}</li>`).join("")
-        || `<li class="help">No devices here yet.</li>`}</ul>
+      ${scans.get(p.toLowerCase()) ? spotHeard(scans.get(p.toLowerCase())) : ""}
+      <ul class="pl-devs">${ds.map((d) => { const q = Q[(d.mac || "").toUpperCase()]; return `<li><span class="sdot ${d.online ? "up" : ""}"></span><span class="pl-dn">${devLabel(d)}</span>
+        <span class="help">${d.online ? (d.link?.rssi != null ? `<span class="${d.link.rssi < WEAK_RSSI ? "weak" : ""}">${Math.round(d.link.rssi)} dBm</span>${d.link.band ? ` on ${esc(d.link.band)} GHz` : ""}${d.link.node ? ` to ${esc(d.link.node)}` : ""}` : d.link?.type === "wired" ? "cable" : "online") : "offline"}</span>
+        ${canPlace() ? `<button type="button" class="ghost small" data-unplace="${esc(d.mac.toUpperCase())}" title="Not in ${esc(p)}" aria-label="Take out of ${esc(p)}">×</button>` : ""}
+        ${q && q.typical != null ? `<span class="pl-q">${spark(q.spark)} <span class="help">24 h: usually ${Math.round(q.typical)}, dips to ${Math.round(q.low)} dBm</span> ${placeChip(q)}</span>` : ""}</li>`
+        ; }).join("") || `<li class="help">No devices here yet.</li>`}</ul>
       ${canPlace() ? `<button type="button" class="ghost small" data-pick="${esc(p)}">+ Add a device here</button>` : ""}</div>`;
   }).join("");
   return `<h3 class="as-h">Places</h3>
-    <p class="help">What lives where, with each place's latest walk test. Signal is the router's reading for that device now.
-      ${canPlace() ? "Use <b>+ Add a device here</b>, or 📍 next to any device on the dashboard." : ""}</p>
+    <p class="help">What lives where, with each place's latest walk test. Signal is the router's reading for that device now,
+      and over the last 24 hours. ${canPlace() ? "Use <b>+ Add a device here</b>, or 📍 next to any device on the dashboard." : ""}</p>
     <div class="pl-grid">${cards}</div>`;
+}
+// Laptop walk mode: the scan helper asks for each spot's name and records which access points are heard there.
+function wkLaptop() {
+  if (!SESSION) return "";
+  const url = `${location.protocol}//${location.host}/api/helper/wifi-scan.ps1`, cmd = `& ([scriptblock]::Create((irm ${url}))) -Walk`;
+  return `<details class="as-helper"><summary>Walking with a Windows laptop? Also record which access points it hears at each spot</summary><div class="panel">
+    <p>A phone's speed test shows how the phone does; a camera only has a small 2.4 GHz radio. A Windows laptop can list every
+      access point (mesh node) it hears at a spot, on each band, so you can see which node a camera there would reach and how well.</p>
+    <ol><li>On the laptop, open <b>PowerShell</b> and paste:<div class="as-cmd"><code>${esc(cmd)}</code>
+      <button type="button" class="ghost small" data-copy="${esc(cmd)}">Copy</button></div></li>
+      <li>At each spot type its name (the same as here, e.g. <i>${esc(knownPlaces()[0] || "North parking lot")}</i>) and press Enter. It scans for a few seconds,
+        shows your access points in green / yellow / red, and sends them here. Just Enter to finish.</li></ol>
+    <p class="help">Each place card then shows "Heard here by …" with the strongest signal from each node, per band. Run the speed test
+      in this page on the same laptop at the same spot for the speed too. Windows 11 needs <i>Let desktop apps access your location</i> on.</p>
+  </div></details>`;
 }
 
 // ---------------------------------------------------------------- walk test (?view=walk)
@@ -3432,6 +3481,7 @@ function wkDraw() {
        ${l?.type === "wired" ? `<p class="warning">This device is on a cable: walk with a phone or a laptop on Wi-Fi instead.</p>` : ""}`;
   $("#wk-spots").innerHTML = knownPlaces().map((s) => `<option value="${esc(s)}">`).join("");
   $("#wk-places").innerHTML = wkPlaces(rows);
+  if (!$("#wk-laptop").innerHTML) $("#wk-laptop").innerHTML = wkLaptop();
   if (!rows.length) { $("#wk-results").innerHTML = `<p class="help">No results yet.</p>`; CSV = { name: "walk-test", head: [], rows: [] }; return; }
   const top = Math.max(1, ...rows.map((r) => r.down_mbps || 0));
   const bar = (v) => (v == null ? "" : `<span class="wk-bar"><i style="width:${Math.max(2, v * 100 / top).toFixed(0)}%"></i></span>`);
@@ -3480,6 +3530,7 @@ function viewWalk(x) {
       </form>
       <div id="wk-progress" class="wk-progress" hidden></div>
       <div id="wk-places"></div>
+      <div id="wk-laptop"></div>
       <h3 class="as-h">Walk test results</h3>
       <div id="wk-results"></div>`;
     $("#v-csv")?.addEventListener("click", downloadCsv);

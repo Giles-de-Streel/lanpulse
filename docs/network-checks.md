@@ -116,6 +116,17 @@ devices there, with their signal now; **+ Add a device here** opens a searchable
 and every finished test offers *Which devices are in …?*. Walk-test spots and device places share one list
 (matched ignoring capitals). Places are kept in settings `device_places`; anyone on the network can set them
 (they're only labels). The Devices page has a sortable Place column, and search finds devices by place.
+Each device on a place card also shows its band, access point and the last 24 hours of signal (with the
+Wi-Fi signal page's placement verdict).
+
+Walk-test results, places and laptop scans belong to the network the lanpulse machine is on (`config/network.json`
+id), so taking it to another site starts with empty lists and coming back brings yours back.
+
+**Laptop walk mode**: `wifi-scan.ps1 -Walk` (command on the walk-test page) asks for each spot's name, scans,
+shows your own access points there in green / yellow / red, and sends the scan with the spot (`-Spot "name"`
+does one). The place card then says *Heard here by <laptop>* with the strongest signal from each router /
+mesh node per band (BSSIDs matched to the router's node MACs). Kept in `config/spot-scans.json` (last 600).
+Useful for outdoor cameras: their small 2.4 GHz radios need roughly −67 dBm or better from some node.
 
 **Scans from a Windows laptop**: the lanpulse machine's own adapter hears 2.4 and 5 GHz only. On the Wi-Fi
 airspace page, *Scan from a Windows laptop* gives a one-line PowerShell command

@@ -936,7 +936,7 @@ def build_snapshot():
     walk = walk_summary()
     if walk:
         snap["extras"]["walk"] = walk
-    places = load_settings().get("device_places") or {}
+    places = places_here()
     if places:
         snap["extras"]["device_places"] = places
     util = utilization_item(snap)
@@ -1442,8 +1442,10 @@ class SettingsAPI(BaseHTTPRequestHandler):
             r = clean_report(req, ip)
             if not r["networks"]:
                 return self._send(400, {"error": "The report has no access points in it"})
-            _write_private(os.path.join(REPORTS_DIR, f"{r['id']}.json"), r)
-            log(f"airspace report from {r['host']}: {len(r['networks'])} access points")
+            _write_private(report_path(r["id"]), r)
+            if r["spot"]:
+                spot_scan_add(r)
+            log(f"airspace report from {r['host']}{' at ' + r['spot'] if r['spot'] else ''}: {len(r['networks'])} access points")
             WAKE.set()
             return self._send(200, {"ok": True, "networks": len(r["networks"])})
         req = self._body()
@@ -1616,7 +1618,7 @@ class SettingsAPI(BaseHTTPRequestHandler):
             if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", mac):
                 return self._send(400, {"error": "That isn't a MAC address"})
             s = load_settings()
-            places = s.setdefault("device_places", {})
+            places = places_here(s)
             if place:
                 if mac not in places and len(places) >= 1000:
                     return self._send(400, {"error": "Too many devices have places"})
@@ -1632,15 +1634,14 @@ class SettingsAPI(BaseHTTPRequestHandler):
         if path == "/api/walk/delete":                       # walk test: remove one result or all (signed in)
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first"})
-            rows = [] if req.get("all") else [r for r in walk_results() if r.get("id") != req.get("id")]
-            _write_private(WALK_FILE, rows)
+            rows = walk_keep([] if req.get("all") else [r for r in walk_results() if r.get("id") != req.get("id")])
             return self._send(200, {"ok": True, "results": rows})
         if path == "/api/airspace/report/delete":            # forget a laptop's scan (signed in)
             if not self._signed_in():
                 return self._send(401, {"error": "Sign in as administrator first"})
             rid = re.sub(r"[^a-z0-9._-]", "", str(req.get("id") or "").lower())
             try:
-                os.remove(os.path.join(REPORTS_DIR, f"{rid}.json"))
+                os.remove(report_path(rid))
             except OSError:
                 pass
             WAKE.set()
@@ -1758,12 +1759,49 @@ def _write_private(path, data):
     os.replace(tmp, path)
 
 
-def walk_results():
+def net_id():
+    """The network the lanpulse machine is on now: walk results, places and laptop scans belong to it,
+    so a visit to another site starts with an empty list and coming home brings yours back."""
+    return (current_network() or {}).get("id") or "default"
+
+
+def _walk_all():
     try:
         rows = json.load(open(WALK_FILE))
-        return rows if isinstance(rows, list) else []
     except (OSError, ValueError):
         return []
+    if not isinstance(rows, list):
+        return []
+    if any("net" not in r for r in rows):          # results from before networks were kept apart
+        nid = net_id()
+        for r in rows:
+            r.setdefault("net", nid)
+        _write_private(WALK_FILE, rows)
+    return rows
+
+
+def walk_results():
+    """This network's walk-test results."""
+    nid = net_id()
+    return [r for r in _walk_all() if r.get("net") == nid]
+
+
+def walk_keep(rows_here):
+    """Save this network's results (last WALK_KEEP), keeping other networks' as they are."""
+    nid = net_id()
+    _write_private(WALK_FILE, [r for r in _walk_all() if r.get("net") != nid] + rows_here[-WALK_KEEP:])
+    return rows_here[-WALK_KEEP:]
+
+
+def places_here(s=None):
+    """This network's device places {MAC: place} from settings "places" {network: {...}}. The first
+    version kept one list ("device_places"); it moves to the network the machine is on when first read."""
+    s = s if s is not None else load_settings()
+    nid = net_id()
+    if "device_places" in s:
+        s.setdefault("places", {}).setdefault(nid, {}).update(s.pop("device_places") or {})
+        save_settings(s)
+    return s.setdefault("places", {}).setdefault(nid, {})
 
 
 def _clamp(v, lo, hi, nd=1):
@@ -1782,10 +1820,8 @@ def walk_add(req, ip):
            "down_mbps": _clamp(req.get("down_mbps"), 0, 100000), "up_mbps": _clamp(req.get("up_mbps"), 0, 100000),
            "ping_ms": _clamp(req.get("ping_ms"), 0, 60000), "jitter_ms": _clamp(req.get("jitter_ms"), 0, 60000),
            "rssi": _clamp(req.get("rssi"), -120, 0, 0), "band": txt("band", 8), "node": txt("node", 60),
-           "link": txt("link", 12), "signal_old": bool(req.get("signal_old"))}
-    rows = (walk_results() + [row])[-WALK_KEEP:]
-    _write_private(WALK_FILE, rows)
-    return rows
+           "link": txt("link", 12), "signal_old": bool(req.get("signal_old")), "net": net_id()}
+    return walk_keep(walk_results() + [row])
 
 
 def walk_summary():
@@ -1841,7 +1877,29 @@ def clean_report(req, ip):
                 "tx_mbps": _clamp(c.get("tx_mbps"), 0, 100000, 0)}
     return {"id": host.lower(), "host": host, "ip": ip, "adapter": txt(req.get("adapter"), 80), "os": txt(req.get("os"), 60),
             "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-            "connected": conn, "networks": nets}
+            "connected": conn, "networks": nets, "spot": txt(req.get("spot"), 60), "net": net_id()}
+
+
+SPOTS_FILE = os.path.join(CONFIG_DIR, "spot-scans.json")
+SPOTS_KEEP = 600
+
+
+def spot_scan_add(r):
+    """A laptop scan taken at a named spot (wifi-scan.ps1 -Spot / -Walk): kept, the 40 strongest access
+    points only, so each place can show which of your access points (mesh nodes) are heard there and how well."""
+    try:
+        rows = json.load(open(SPOTS_FILE))
+    except (OSError, ValueError):
+        rows = []
+    nets = sorted(r["networks"], key=lambda n: -(n["signal_dbm"] or -120))[:40]
+    rows.append({"net": r["net"], "spot": r["spot"], "host": r["host"], "t": int(time.time()), "connected": r["connected"],
+                 "heard": [{k: n.get(k) for k in ("bssid", "ssid", "band", "channel", "signal_dbm", "width_mhz", "utilisation_pct")}
+                           for n in nets]})
+    _write_private(SPOTS_FILE, rows[-SPOTS_KEEP:])
+
+
+def report_path(rid):
+    return os.path.join(REPORTS_DIR, f"{re.sub(r'[^A-Za-z0-9_-]', '', net_id())}--{rid}.json")
 
 
 def attach_airspace_reports(snap):
@@ -1857,11 +1915,26 @@ def attach_airspace_reports(snap):
     own_box = [n["bssid"] for n in box.get("networks") or [] if n.get("own") and n.get("bssid")]
     tails, heads = {b[-5:] for b in own_box}, {b[:14] for b in own_box}
     import netcheck as _nc                    # same folder: the lanpulse machine's own airspace maths
-    out, cut = [], time.time() - REPORT_DAYS * 86400
+    out, cut, nid = [], time.time() - REPORT_DAYS * 86400, net_id()
+    is_own = lambda n, extra=(): bool(n.get("ssid") and (n["ssid"] in own_ssids or n["ssid"] in extra)) \
+        or n["bssid"][-5:] in tails or n["bssid"][:14] in heads
+    # spot scans: the latest one at each spot on this network, only your own access points
+    try:
+        spots = [s for s in json.load(open(SPOTS_FILE)) if s.get("net") == nid]
+    except (OSError, ValueError):
+        spots = []
+    latest = {}
+    for s in spots:
+        latest[s["spot"].lower()] = s
+    if latest:
+        snap["extras"]["spot_scans"] = [
+            {"spot": s["spot"], "host": s["host"], "t": s["t"], "connected": s.get("connected"),
+             "heard": [n for n in s["heard"] if is_own(n, {(s.get("connected") or {}).get("ssid")})]}
+            for s in sorted(latest.values(), key=lambda s: -s["t"])]
     for f in files:
         try:
             r = json.load(open(os.path.join(REPORTS_DIR, f)))
-            if datetime.datetime.fromisoformat(r["generated"]).timestamp() < cut:
+            if r.get("net") != nid or datetime.datetime.fromisoformat(r["generated"]).timestamp() < cut:
                 continue
             nets = r.get("networks") or []
             for n in nets:
