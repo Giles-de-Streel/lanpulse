@@ -96,6 +96,35 @@
     <menu><span class="spacer"></span><button type="button" data-close>Close</button></menu>
   </dialog>
 
+  <dialog id="place-dialog">
+    <form id="place-form" method="dialog" autocomplete="off">
+      <h2>Where is it?</h2>
+      <p id="pl-info" class="help"></p>
+      <div id="pl-chips" class="pl-chips"></div>
+      <label>Or a new place
+        <input id="pl-new" maxlength="60" placeholder="e.g. Laundry room">
+      </label>
+      <p class="help">Places you walk-test are listed here too, so a device sits next to the speed test for its spot.</p>
+      <p id="pl-result" class="result" hidden></p>
+      <menu>
+        <button type="button" class="ghost" id="pl-clear">Not set</button>
+        <span class="spacer"></span>
+        <button type="button" class="ghost" data-close>Cancel</button>
+        <button type="submit" value="default">Save</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="pick-dialog">
+    <form id="pick-form" method="dialog" autocomplete="off">
+      <h2 id="pk-title">Devices here</h2>
+      <p class="help">Tap a device to put it here; tap it again to take it out.</p>
+      <input id="pk-q" type="search" placeholder="Search name, IP, MAC, maker…" aria-label="Search devices">
+      <ul id="pk-list" class="pk-list"></ul>
+      <menu><span class="spacer"></span><button type="button" data-close>Done</button></menu>
+    </form>
+  </dialog>
+
   <dialog id="rename-dialog">
     <form id="rename-form" method="dialog" autocomplete="off">
       <h2>Rename device</h2>

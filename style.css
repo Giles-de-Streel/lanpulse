@@ -836,4 +836,28 @@ button.linkbtn:disabled { opacity: .5; cursor: default; }
 .wk-v { font-weight: 600; white-space: nowrap; }
 .wk-v.good { color: var(--up); } .wk-v.fair { color: var(--pending); } .wk-v.poor { color: var(--down); }
 .as-src .chip.on span { color: inherit; opacity: .8; }
-.qbtn em.wk-v { font-style: normal; }
+
+/* places */
+.place { white-space: nowrap; }
+.pl-btn { opacity: .45; }
+.pl-btn.set, .pl-btn:hover, .pl-btn:focus-visible { opacity: 1; }
+.pl-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0 .8rem; }
+.pl-chips .chip { font-size: 1rem; padding: .35rem .8rem; }
+.pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .8rem; margin-bottom: 1rem; }
+.pl-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: .7rem .9rem; }
+.pl-head { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: baseline; margin-bottom: .4rem; }
+.pl-head b { font-size: 1.05rem; }
+.pl-devs { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.pl-devs li { display: flex; gap: .45rem; align-items: center; padding: .25rem 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.pl-devs li:first-child { border-top: 0; }
+.pl-devs .pl-dn { flex: 1 1 8rem; }
+#pick-dialog { width: min(34rem, 94vw); }
+#pk-q { width: 100%; margin: .3rem 0 .5rem; font-size: 1rem; padding: .45rem .6rem; }
+.pk-list { list-style: none; margin: 0; padding: 0; max-height: min(55vh, 30rem); overflow-y: auto; }
+.pk-dev { display: flex; gap: .6rem; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line);
+  border-radius: 0; padding: .55rem .3rem; color: inherit; font: inherit; cursor: pointer; }
+.pk-dev:hover { background: color-mix(in srgb, var(--maint) 8%, transparent); }
+.pk-dev.here { background: color-mix(in srgb, var(--up) 14%, transparent); }
+.pk-tick { width: 1.2rem; flex: none; font-weight: 700; color: var(--up); }
+.pk-main { display: flex; flex-direction: column; }
+.pk-sub { color: var(--muted); font-size: .85rem; }
