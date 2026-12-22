@@ -232,7 +232,7 @@ function renderQuick(items, x) {
   const names = { "net-devices": "Devices", "net-weak-wifi": "Wi-Fi signal" };
   el.innerHTML = items.map((i) => {
     const sub = label(i);
-    return `<a class="qbtn${i.missing ? " needs" : ""}" href="${viewHref(TILE_VIEWS[i.id][0])}"${KIOSK ? "" : ` target="_blank" rel="noopener"`} title="${esc(i.note || i.message || "")}">
+    return `<a class="qbtn${i.missing ? " needs" : ""}" href="${viewHref(TILE_VIEWS[i.id][0])}"${KIOSK ? "" : ` target="_blank" rel="noopener"`} title="${esc(i.id === "net-devices" ? "" : i.note || i.message || "")}">
       <b>${esc(names[i.id] || i.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}<i aria-hidden="true">↗</i></a>`;
   }).join("");
   el.querySelectorAll(".qbtn.needs").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); startRouterSignin(); }));
@@ -2677,7 +2677,7 @@ function mapSummary(m) {
 function mapDevice(d) {
   const l = d.link || {}, r = l.type === "wifi" ? rate(l.rssi) : null;
   const how = [l.type === "wifi" && l.band ? `${esc(l.band)} GHz` : "", l.rssi != null ? `<a class="${l.rssi < WEAK_RSSI ? "weak" : ""}" href="${esc(pageHref("wifi", { q: (d.mac || d.ip || "").toLowerCase() }))}" title="See its signal on the Wi-Fi page">${r ? r[2] + ", " : ""}${Math.round(l.rssi)} dBm</a>` : "",
-    !d.online ? "offline" : ""].filter(Boolean).join(" · ");
+    !d.online ? "offline" : "", placeOf(d) ? `📍 ${esc(placeOf(d))}` : ""].filter(Boolean).join(" · ");
   return `<li class="nd-dev nd-hit${d.online ? "" : " off"}"><span class="sdot ${d.online ? "up" : ""}"></span>
     <span class="nd-name"><button type="button" class="nd-open" data-dev="${esc((d.mac || d.ip || "").toUpperCase())}">${devLabel(d)}</button>${d.this_box ? ` <span class="chip">the lanpulse machine</span>` : ""}${d.new ? ` <span class="chip warn">new</span>` : ""}</span>
     <span class="nd-ip mono">${esc(d.ip || "")}</span>${how ? `<span class="nd-how">${how}</span>` : ""}</li>`;
