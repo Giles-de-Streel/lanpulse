@@ -939,6 +939,10 @@ def build_snapshot():
     places = places_here()
     if places:
         snap["extras"]["device_places"] = places
+    fp = (load_settings().get("floorplans") or {}).get(net_id())
+    if fp and fp.get("plans"):
+        snap["extras"]["floorplans"] = {"plans": [{k: p.get(k) for k in ("id", "name", "t")} for p in fp["plans"]],
+                                        "pins": fp.get("pins") or {}}
     util = utilization_item(snap)
     if util:
         health = next((g for g in snap["groups"] if g["name"] == "Network health"), None)
@@ -1354,6 +1358,23 @@ class SettingsAPI(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path == "/api/session":
             return self._send(200, self._session_info())
+        if path.startswith("/api/floorplan/img/"):   # a floor plan picture
+            fid = path.rsplit("/", 1)[1]
+            plan = next((p for f in (load_settings().get("floorplans") or {}).values() for p in f.get("plans") or []
+                         if p.get("id") == fid), None) if re.fullmatch(r"[0-9a-f]{16}", fid) else None
+            try:
+                body = open(os.path.join(FLOOR_DIR, f"{fid}.{plan['ext']}"), "rb").read() if plan else None
+            except OSError:
+                body = None
+            if not body:
+                return self._send(404, {"error": "No such floor plan"})
+            self.send_response(200)
+            self.send_header("Content-Type", IMG_TYPES[plan["ext"]])
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/api/walk/ping":                 # walk test: latency (tiny answer)
             return self._send(200, {"t": time.time()})
         if path == "/api/walk/down":                 # walk test: download speed (MB of incompressible data)
@@ -1430,6 +1451,35 @@ class SettingsAPI(BaseHTTPRequestHandler):
                     break
                 got += len(chunk)
             return self._send(200, {"bytes": got})
+        if path == "/api/floorplan/upload":          # a floor plan picture (signed in), raw bytes, ?name=
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first"})
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = 0
+            if not 0 < n <= FLOOR_MAX:
+                return self._send(400, {"error": f"The picture must be under {FLOOR_MAX >> 20} MB"})
+            data = self.rfile.read(n)
+            kind = img_kind(data)
+            if not kind:
+                return self._send(400, {"error": "That isn't a PNG, JPEG, WebP or GIF picture"})
+            q = urllib.parse.parse_qs(self.path.partition("?")[2])
+            name = " ".join(str((q.get("name") or [""])[0]).split())[:40] or "Floor plan"
+            s = load_settings()
+            f = floor_here(s)
+            if len(f["plans"]) >= FLOOR_PLANS:
+                return self._send(400, {"error": f"Up to {FLOOR_PLANS} floor plans; remove one first"})
+            fid = secrets.token_hex(8)
+            os.makedirs(FLOOR_DIR, exist_ok=True)
+            fd = os.open(os.path.join(FLOOR_DIR, f"{fid}.{kind}"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+            f["plans"].append({"id": fid, "name": name, "ext": kind, "t": int(time.time())})
+            save_settings(s)
+            log(f"floor plan '{name}' added ({len(data) >> 10} KB)")
+            WAKE.set()
+            return self._send(200, {"ok": True, "id": fid})
         if path == "/api/airspace/report":           # a laptop's Wi-Fi scan (wifi-scan.ps1); up to 2 MB
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -1611,6 +1661,44 @@ class SettingsAPI(BaseHTTPRequestHandler):
                     _router_cache["t"] = 0
             WAKE.set()
             return self._send(200, {"ok": True, **wifi_live_status()})
+        if path in ("/api/floorplan/delete", "/api/floorplan/rename"):   # (signed in)
+            if not self._signed_in():
+                return self._send(401, {"error": "Sign in as administrator first"})
+            s = load_settings()
+            f = floor_here(s)
+            plan = next((p for p in f["plans"] if p["id"] == req.get("id")), None)
+            if not plan:
+                return self._send(404, {"error": "No such floor plan"})
+            if path.endswith("rename"):
+                plan["name"] = " ".join(str(req.get("name") or "").split())[:40] or plan["name"]
+            else:
+                f["plans"].remove(plan)
+                f["pins"] = {k: v for k, v in f["pins"].items() if v.get("plan") != plan["id"]}
+                try:
+                    os.remove(os.path.join(FLOOR_DIR, f"{plan['id']}.{plan['ext']}"))
+                except OSError:
+                    pass
+            save_settings(s)
+            WAKE.set()
+            return self._send(200, {"ok": True})
+        if path == "/api/floorplan/pin":                     # put a place or node on a plan, move it, or take it off
+            key = str(req.get("key") or "")
+            if not re.fullmatch(r"p:\S(?:.{0,58}\S)?|n:([0-9A-F]{2}:){5}[0-9A-F]{2}", key):
+                return self._send(400, {"error": "Bad pin"})
+            s = load_settings()
+            f = floor_here(s)
+            if req.get("remove"):
+                f["pins"].pop(key, None)
+            else:
+                x, y = _clamp(req.get("x"), 0, 1, 4), _clamp(req.get("y"), 0, 1, 4)
+                if x is None or y is None or not any(p["id"] == req.get("plan") for p in f["plans"]):
+                    return self._send(400, {"error": "Bad pin position"})
+                if key not in f["pins"] and len(f["pins"]) >= 400:
+                    return self._send(400, {"error": "Too many pins"})
+                f["pins"][key] = {"plan": req["plan"], "x": x, "y": y}
+            save_settings(s)
+            WAKE.set()
+            return self._send(200, {"ok": True})
         if path == "/api/device/place":                      # where a device is ("Laundry room"); "" clears it.
             # No sign-in: a place is only a label, and it is set from a phone while walking around.
             mac = str(req.get("mac") or "").strip().upper()
@@ -1791,6 +1879,37 @@ def walk_keep(rows_here):
     nid = net_id()
     _write_private(WALK_FILE, [r for r in _walk_all() if r.get("net") != nid] + rows_here[-WALK_KEEP:])
     return rows_here[-WALK_KEEP:]
+
+
+# ------------------------------------------------------------------- floor plans
+# Pictures of the building (a phone photo of the fire-exit plan is fine) with pins: places ("p:<place>") and
+# router / mesh nodes ("n:<MAC>") at x, y (0-1 across and down the picture). Per network, in settings
+# "floorplans" {network: {"plans": [{id, name, ext, t}], "pins": {key: {plan, x, y}}}}; pictures in
+# config/floorplans/<id>.<ext>. Adding or removing a picture needs the sign-in; pins don't (they're labels).
+FLOOR_DIR = os.path.join(CONFIG_DIR, "floorplans")
+FLOOR_MAX = 12 << 20
+FLOOR_PLANS = 8
+IMG_TYPES = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "gif": "image/gif"}
+
+
+def img_kind(b):
+    """The picture's type from its first bytes (never trust the name or the sender): PNG, JPEG, WebP, GIF."""
+    if b[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if b[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+        return "webp"
+    if b[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    return None
+
+
+def floor_here(s):
+    f = s.setdefault("floorplans", {}).setdefault(net_id(), {})
+    f.setdefault("plans", [])
+    f.setdefault("pins", {})
+    return f
 
 
 def places_here(s=None):

@@ -122,6 +122,16 @@ Wi-Fi signal page's placement verdict).
 Walk-test results, places and laptop scans belong to the network the lanpulse machine is on (`config/network.json`
 id), so taking it to another site starts with empty lists and coming back brings yours back.
 
+**Floor plan** (`?view=floorplan`; **Floor plan** button on the main page once there is one, wall screen
+included): add a picture of the building per floor or area (a phone photo of the fire-exit plan, a drawing, a
+map screenshot for outside; big photos are shrunk to 2400 px in the browser first; PNG, JPEG, WebP or GIF, checked
+by content, up to 8 pictures, administrator sign-in). **Arrange pins**: pick a place or a router / mesh node
+(from the router login), tap the picture where it is, drag pins to move them. Pins are coloured by the worst
+of the place's walk test, the best 2.4 GHz signal a laptop heard there and its devices' signal now (nodes: online,
+wired or Wi-Fi backhaul strength); grey means nothing measured yet. Tap a pin for its place card, or for a node,
+how many devices it serves and which are weak. Pins need no sign-in. Kept per network in settings
+`floorplans`, pictures in `config/floorplans/`.
+
 **Laptop walk mode**: `wifi-scan.ps1 -Walk` (command on the walk-test page) asks for each spot's name, scans,
 shows your own access points there in green / yellow / red, and sends the scan with the spot (`-Spot "name"`
 does one). The place card then says *Heard here by <laptop>* with the strongest signal from each router /

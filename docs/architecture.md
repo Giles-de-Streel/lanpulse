@@ -86,6 +86,10 @@ signed in with the administrator password (an HttpOnly session cookie).
 | `GET /api/walk/ping`, `GET /api/walk/down?mb=N`, `POST /api/walk/up` | anyone on the LAN | walk test: latency, download (up to 200 MB of random data, not compressed), upload (read and thrown away, up to 64 MB a request) |
 | `GET /api/walk`, `POST /api/walk/result` | anyone on the LAN | walk test results, kept in `config/walk.json` (last 500) |
 | `POST /api/walk/delete` | admin | `{id}` or `{all: true}` |
+| `POST /api/floorplan/upload?name=` | admin | a floor plan picture as raw bytes (PNG/JPEG/WebP/GIF by content, up to 12 MB), `{id}` |
+| `GET /api/floorplan/img/<id>` | anyone on the LAN | the picture |
+| `POST /api/floorplan/rename`, `POST /api/floorplan/delete` | admin | `{id, name}` / `{id}` (delete also drops its pins) |
+| `POST /api/floorplan/pin` | anyone on the LAN | `{key: "p:<place>" or "n:<node MAC>", plan, x, y}` (0-1), or `{key, remove: true}` |
 | `POST /api/device/place` | anyone on the LAN | `{mac, place}`: where a device is ("Laundry room"; "" clears it), kept in settings `device_places`, shown as `extras.device_places`. Only a label, so no sign-in |
 | `GET /api/helper/wifi-scan.ps1` | anyone on the LAN | the Windows laptop scan helper (`collector/wifi-scan.ps1`) with this machine's address filled in |
 | `POST /api/airspace/report` | anyone on the LAN | a laptop's scan (up to 2 MB), checked field by field, saved as `config/airspace-reports/<network>--<computer>.json`; shown as `extras.airspace_reports`. With `spot`, also kept in `config/spot-scans.json` and shown as `extras.spot_scans` |

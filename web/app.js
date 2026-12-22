@@ -262,6 +262,12 @@ function renderQuick(items, x) {
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("walk")}" target="_blank" rel="noopener">
       <b>Walk test</b><span>Wi-Fi speed spot by spot</span><i aria-hidden="true">↗</i></a>`);
   }
+  const plans = x.floorplans?.plans || [];
+  if (plans.length) {
+    const n = Object.keys(x.floorplans.pins || {}).length;
+    el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("floorplan")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
+      <b>Floor plan</b><span>${plans.length} picture${plans.length === 1 ? "" : "s"} · ${n} pin${n === 1 ? "" : "s"}</span><i aria-hidden="true">↗</i></a>`);
+  }
   if (x.netcheck || x.clients || x.devices || x.speed || x.uplink) {
     const on = (x.devices || x.clients) ? mergedDevices(x).filter((d) => d.online).length : 0;
     el.insertAdjacentHTML("beforeend", `<a class="qbtn" href="${viewHref("details")}"${KIOSK ? "" : ` target="_blank" rel="noopener"`}>
@@ -1779,7 +1785,7 @@ async function openWifi() {
 }
 
 loadBoxSettings().then(() => {
-  if (VIEW === "tools" || VIEW === "alerts" || VIEW === "walk") { TOOLS.noBox = !SESSION; if (LAST_SNAP) renderView(LAST_SNAP); return; }
+  if (VIEW === "tools" || VIEW === "alerts" || VIEW === "walk" || VIEW === "floorplan") { TOOLS.noBox = !SESSION; if (LAST_SNAP) renderView(LAST_SNAP); return; }
   if (LAST_SNAP && canRename()) render(LAST_SNAP);   // adds the ✎ buttons
 });
 setInterval(loadBoxSettings, 60_000);
@@ -1819,7 +1825,7 @@ function renderView(snap) {
   const v = $("#view");
   v.hidden = false;
   const title = VIEW === "wifi" ? "Wi-Fi signal of devices" : VIEW === "airspace" ? "Wi-Fi airspace" : VIEW === "details" ? "Details" : VIEW === "history" ? "History"
-    : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : VIEW === "diagram" ? "Network diagram" : VIEW === "walk" ? "Places and Wi-Fi walk test" : "Devices on the network";
+    : VIEW === "tools" ? "Network tools" : VIEW === "alerts" ? "Alerts" : VIEW === "diagram" ? "Network diagram" : VIEW === "walk" ? "Places and Wi-Fi walk test" : VIEW === "floorplan" ? "Floor plan" : "Devices on the network";
   document.title = `${title} · ${site.name || "lanpulse"}`;
   $("#site-name").textContent = title;
   $("#site-desc").textContent = site.name || "";
@@ -1828,6 +1834,7 @@ function renderView(snap) {
   if (VIEW === "tools") { viewTools(x); toolsKioskReturn(); return; }
   if (VIEW === "alerts") { viewAlerts(x); return; }
   if (VIEW === "walk") { viewWalk(x); return; }
+  if (VIEW === "floorplan") { viewFloorplan(x); return; }
   if (VIEW === "diagram") { viewDiagram(snap); return; }
   if (VIEW === "details") { viewDetails(x); return; }
   if (!v.dataset.built) {
@@ -3185,6 +3192,7 @@ function knownPlaces() {
   Object.values(placeMap()).forEach(add);
   (LAST_SNAP?.extras?.walk?.spots || []).forEach((s) => add(s.spot));
   (LAST_SNAP?.extras?.spot_scans || []).forEach((s) => add(s.spot));
+  Object.keys(LAST_SNAP?.extras?.floorplans?.pins || {}).filter((k) => k.startsWith("p:")).forEach((k) => add(k.slice(2)));
   (WK.results || []).forEach((r) => add(r.spot));
   WK.demo.forEach((r) => add(r.spot));
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
@@ -3296,34 +3304,59 @@ function spotHeard(s) {
   return `<div class="pl-heard"><span class="help">Heard here by ${esc(s.host)}, ${esc(ago(new Date(s.t * 1000).toISOString()))}:</span>
     ${rows.length ? `<ul>${rows.join("")}</ul>` : `<span class="weak">none of your access points</span>`}</div>`;
 }
-// Places on the walk test page: each place's latest test next to the devices that live there.
-function wkPlaces(results) {
+// What's known about each place: devices there, its latest walk test, the latest laptop scan there.
+function placeCtx(results) {
   const devs = LAST_SNAP ? mergedDevices(LAST_SNAP.extras || {}) : [];
-  const places = knownPlaces();
-  if (!places.length) return "";
   const by = new Map(), latest = new Map();
   for (const d of devs) { const p = placeOf(d).toLowerCase(); if (p) by.set(p, [...(by.get(p) || []), d]); }
-  for (const r of [...results].sort((a, b) => a.t - b.t)) latest.set((r.spot || "").toLowerCase(), r);
-  const scans = new Map((LAST_SNAP?.extras?.spot_scans || []).map((s) => [s.spot.toLowerCase(), s]));
-  const Q = LAST_SNAP?.extras?.wifi_quality || {};
+  for (const r of [...(results || [])].sort((a, b) => a.t - b.t)) latest.set((r.spot || "").toLowerCase(), r);
+  return { by, latest, scans: new Map((LAST_SNAP?.extras?.spot_scans || []).map((s) => [s.spot.toLowerCase(), s])),
+           Q: LAST_SNAP?.extras?.wifi_quality || {} };
+}
+const sigClass = (v) => (v >= -67 ? "good" : v >= -75 ? "fair" : "poor");
+// One colour for a place: the worst of its walk test, the best 2.4 GHz signal a laptop heard there (what a
+// camera's radio needs) and the signal of the Wi-Fi devices there now. Grey: nothing known yet.
+function placeStatus(p, c) {
+  const k = p.toLowerCase(), rank = { good: 0, fair: 1, poor: 2 }, why = [];
+  let worst = null;
+  const take = (cls, text) => { why.push(text); if (worst == null || rank[cls] > rank[worst]) worst = cls; };
+  const r = c.latest.get(k);
+  if (r) take(wkVerdict(r)[0], `walk test: ${wkVerdict(r)[1]}`);
+  const s = c.scans.get(k);
+  if (s) {
+    const best = Math.max(...(s.heard || []).filter((n) => n.band === "2.4").map((n) => n.signal_dbm ?? -120), -120);
+    take(best > -120 ? sigClass(best) : "poor", best > -120 ? `best 2.4 GHz heard ${Math.round(best)} dBm` : "no 2.4 GHz access point heard");
+  }
+  for (const d of c.by.get(k) || []) {
+    if (!d.online) take("poor", `${d.name || d.hint || d.mac} offline`);
+    else if (d.link?.rssi != null) take(sigClass(d.link.rssi), `${d.name || d.hint || d.mac} ${Math.round(d.link.rssi)} dBm`);
+  }
+  return [worst || "none", why];
+}
+function placeCard(p, c) {
   const mbps = (v) => (v == null ? "?" : `${v >= 100 ? Math.round(v) : v} Mbps`);
-  const cards = places.map((p) => {
-    const r = latest.get(p.toLowerCase()), ds = by.get(p.toLowerCase()) || [], v = r && wkVerdict(r);
-    return `<div class="pl-card"><div class="pl-head"><b>📍 ${esc(p)}</b>
-        ${r ? `<span class="wk-v ${v[0]}">${v[1]}</span><span class="help">${mbps(r.down_mbps)} down · ${mbps(r.up_mbps)} up · ${esc(ago(new Date(r.t * 1000).toISOString()))}</span>`
-          : `<span class="help">not walk-tested yet</span>`}</div>
-      ${scans.get(p.toLowerCase()) ? spotHeard(scans.get(p.toLowerCase())) : ""}
-      <ul class="pl-devs">${ds.map((d) => { const q = Q[(d.mac || "").toUpperCase()]; return `<li><span class="sdot ${d.online ? "up" : ""}"></span><span class="pl-dn">${devLabel(d)}</span>
-        <span class="help">${d.online ? (d.link?.rssi != null ? `<span class="${d.link.rssi < WEAK_RSSI ? "weak" : ""}">${Math.round(d.link.rssi)} dBm</span>${d.link.band ? ` on ${esc(d.link.band)} GHz` : ""}${d.link.node ? ` to ${esc(d.link.node)}` : ""}` : d.link?.type === "wired" ? "cable" : "online") : "offline"}</span>
-        ${canPlace() ? `<button type="button" class="ghost small" data-unplace="${esc(d.mac.toUpperCase())}" title="Not in ${esc(p)}" aria-label="Take out of ${esc(p)}">×</button>` : ""}
-        ${q && q.typical != null ? `<span class="pl-q">${spark(q.spark)} <span class="help">24 h: usually ${Math.round(q.typical)}, dips to ${Math.round(q.low)} dBm</span> ${placeChip(q)}</span>` : ""}</li>`
-        ; }).join("") || `<li class="help">No devices here yet.</li>`}</ul>
-      ${canPlace() ? `<button type="button" class="ghost small" data-pick="${esc(p)}">+ Add a device here</button>` : ""}</div>`;
-  }).join("");
+  const r = c.latest.get(p.toLowerCase()), ds = c.by.get(p.toLowerCase()) || [], v = r && wkVerdict(r), Q = c.Q;
+  return `<div class="pl-card"><div class="pl-head"><b>📍 ${esc(p)}</b>
+      ${r ? `<span class="wk-v ${v[0]}">${v[1]}</span><span class="help">${mbps(r.down_mbps)} down · ${mbps(r.up_mbps)} up · ${esc(ago(new Date(r.t * 1000).toISOString()))}</span>`
+        : `<span class="help">not walk-tested yet</span>`}</div>
+    ${c.scans.get(p.toLowerCase()) ? spotHeard(c.scans.get(p.toLowerCase())) : ""}
+    <ul class="pl-devs">${ds.map((d) => { const q = Q[(d.mac || "").toUpperCase()]; return `<li><span class="sdot ${d.online ? "up" : ""}"></span><span class="pl-dn">${devLabel(d)}</span>
+      <span class="help">${d.online ? (d.link?.rssi != null ? `<span class="${d.link.rssi < WEAK_RSSI ? "weak" : ""}">${Math.round(d.link.rssi)} dBm</span>${d.link.band ? ` on ${esc(d.link.band)} GHz` : ""}${d.link.node ? ` to ${esc(d.link.node)}` : ""}` : d.link?.type === "wired" ? "cable" : "online") : "offline"}</span>
+      ${canPlace() ? `<button type="button" class="ghost small" data-unplace="${esc(d.mac.toUpperCase())}" title="Not in ${esc(p)}" aria-label="Take out of ${esc(p)}">×</button>` : ""}
+      ${q && q.typical != null ? `<span class="pl-q">${spark(q.spark)} <span class="help">24 h: usually ${Math.round(q.typical)}, dips to ${Math.round(q.low)} dBm</span> ${placeChip(q)}</span>` : ""}</li>`
+      ; }).join("") || `<li class="help">No devices here yet.</li>`}</ul>
+    ${canPlace() ? `<button type="button" class="ghost small" data-pick="${esc(p)}">+ Add a device here</button>` : ""}</div>`;
+}
+// Places on the walk test page: each place's latest test next to the devices that live there.
+function wkPlaces(results) {
+  const places = knownPlaces();
+  if (!places.length) return "";
+  const c = placeCtx(results), fp = LAST_SNAP?.extras?.floorplans?.plans?.length;
   return `<h3 class="as-h">Places</h3>
     <p class="help">What lives where, with each place's latest walk test. Signal is the router's reading for that device now,
-      and over the last 24 hours. ${canPlace() ? "Use <b>+ Add a device here</b>, or 📍 next to any device on the dashboard." : ""}</p>
-    <div class="pl-grid">${cards}</div>`;
+      and over the last 24 hours. ${canPlace() ? "Use <b>+ Add a device here</b>, or 📍 next to any device on the dashboard." : ""}
+      ${fp ? `See them on the <a href="${esc(pageHref("floorplan"))}">floor plan</a>.` : SESSION && !KIOSK ? `Have a picture of the building? Put the places on a <a href="${esc(pageHref("floorplan"))}">floor plan</a>.` : ""}</p>
+    <div class="pl-grid">${places.map((p) => placeCard(p, c)).join("")}</div>`;
 }
 // Laptop walk mode: the scan helper asks for each spot's name and records which access points are heard there.
 function wkLaptop() {
@@ -3516,7 +3549,7 @@ function viewWalk(x) {
     v.dataset.walk = "1";
     const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>` : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
     v.innerHTML = `
-      <div class="view-bar">${back}<a class="button ghost" href="${pageHref("wifi")}">Wi-Fi signal</a><a class="button ghost" href="${pageHref("airspace")}">Wi-Fi airspace</a>
+      <div class="view-bar">${back}<a class="button ghost" href="${pageHref("floorplan")}">Floor plan</a><a class="button ghost" href="${pageHref("wifi")}">Wi-Fi signal</a><a class="button ghost" href="${pageHref("airspace")}">Wi-Fi airspace</a>
         ${FROM_KIOSK_VIEW ? "" : `<button type="button" id="v-csv" class="ghost" title="Download the results as a spreadsheet file">⬇ CSV</button>`}</div>
       <p class="help wk-intro">Open this page on a phone or laptop, carry it to each place you care about (the kitchen, the garage, where a camera
         will go), type a name for the spot and press <b>Test here</b>. Each test takes about 15 seconds and measures this device's own Wi-Fi from
@@ -3547,6 +3580,235 @@ function viewWalk(x) {
   }
   if (!WK.busy) wkDraw();
 }
+
+// ---------------------------------------------------------------- floor plan (?view=floorplan)
+// A picture of the building with pins for places and router / mesh nodes, coloured by how good each spot is.
+// Tap a pin for its place card; in "Arrange" mode drag pins, or pick a place or node and tap the picture.
+const FP = { plan: null, armed: null, open: null, drag: null, edit: false };
+const fpData = () => LAST_SNAP?.extras?.floorplans || { plans: [], pins: {} };
+const fpNodes = () => (LAST_SNAP?.extras?.topology?.nodes || []).filter((n) => n.mac);
+function fpNodeStatus(n) {
+  if (!n.online) return ["poor", "offline"];
+  const bh = n.backhaul;
+  if (!bh) return ["good", n.role === "router" ? "main router" : "online"];
+  if (bh.type === "wired") return ["good", "wired backhaul"];
+  return bh.rssi != null ? [sigClass(bh.rssi), `Wi-Fi backhaul ${Math.round(bh.rssi)} dBm`] : ["fair", "Wi-Fi backhaul"];
+}
+function fpLabel(key) {
+  if (key.startsWith("p:")) return key.slice(2);
+  const n = fpNodes().find((m) => `n:${m.mac.toUpperCase()}` === key);
+  return n ? n.name || n.mac : key.slice(2);
+}
+async function fpPin(body) {
+  const [r, j] = await api("api/floorplan/pin", { method: "POST", body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(j.error || `error ${r.status}`);
+  const pins = { ...fpData().pins };
+  if (body.remove) delete pins[body.key]; else pins[body.key] = { plan: body.plan, x: body.x, y: body.y };
+  if (LAST_SNAP?.extras?.floorplans) LAST_SNAP.extras.floorplans.pins = pins;
+  fpDraw();
+  setTimeout(refresh, 1500);
+}
+async function fpUpload(file, name) {
+  const out = $("#fp-msg");
+  out.innerHTML = `<span class="spin"></span> Preparing the picture…`;
+  try {
+    // shrink big phone photos (and turn any format the browser can show into JPEG) before sending
+    let blob = file;
+    if (file.size > 3e6 || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      const bmp = await createImageBitmap(file), k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+      blob = await new Promise((res) => cv.toBlob(res, "image/jpeg", 0.85));
+    }
+    out.innerHTML = `<span class="spin"></span> Uploading…`;
+    const r = await fetch(`api/floorplan/upload?name=${encodeURIComponent(name || "Floor plan")}`, { method: "POST", body: blob, credentials: "same-origin" });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { out.textContent = ""; AFTER_SIGNIN = () => {}; return openSignIn("Sign in to add a floor plan."); }
+    if (!r.ok) throw new Error(j.error || `error ${r.status}`);
+    FP.plan = j.id; FP.edit = true;
+    out.innerHTML = `Added. Now pick a place or node below and tap where it is on the picture.`;
+    await refresh();
+  } catch (err) {
+    out.innerHTML = `<span class="weak">${esc(err.message || err)}</span>`;
+  }
+}
+function fpAddForm(first) {
+  if (!SESSION || KIOSK) return "";
+  return `<details class="as-helper fp-add"${first ? " open" : ""}><summary>${first ? "Add a floor plan" : "+ Add another floor plan"}</summary><div class="panel">
+    <p class="help">A photo or drawing of the building, one per floor or area (e.g. <i>Ground floor</i>, <i>Outside</i>). A phone photo of the
+      fire-exit plan on the wall works; a screenshot of the property on a map is good for outside spots. PNG, JPEG or WebP; big photos are shrunk first.
+      Needs the administrator sign-in.</p>
+    <div class="fp-addrow"><label>Name <input id="fp-name" maxlength="40" placeholder="Ground floor"></label>
+      <button type="button" class="fp-file" id="fp-choose">Choose picture…</button><input id="fp-file" type="file" accept="image/*" hidden></div>
+  </div></details>`;
+}
+function viewFloorplan(x) {
+  const v = $("#view");
+  if (v.dataset.fp !== "1") {
+    v.dataset.fp = "1";
+    const back = FROM_KIOSK_VIEW ? `<a class="button" href="./?kiosk">← Back to wall screen</a>` : `<a class="button ghost" href="${dashboardHref()}">← Dashboard</a>`;
+    v.innerHTML = `<div class="view-bar">${back}<a class="button ghost" href="${pageHref("walk")}">Places &amp; walk test</a></div>
+      <div id="fp-tabs" class="fp-tabs"></div>
+      <div id="fp-msg" class="help fp-msg"></div>
+      <div id="fp-stage"></div>
+      <div id="fp-legend"></div>
+      <div id="fp-card"></div>
+      <div id="fp-tools"></div>
+      <div id="fp-addwrap"></div>`;
+    v.addEventListener("change", (e) => {
+      if (e.target.id === "fp-file" && e.target.files[0]) fpUpload(e.target.files[0], $("#fp-name")?.value.trim());
+    });
+  }
+  if (!FP.drag) fpDraw();
+}
+function fpDraw() {
+  const d = fpData(), plans = d.plans || [];
+  if (!plans.some((p) => p.id === FP.plan)) FP.plan = plans[0]?.id || null;
+  const plan = plans.find((p) => p.id === FP.plan);
+  const editing = canPlace() && FP.edit;
+  $("#fp-tabs").innerHTML = plans.length ? `${plans.map((p) => `<button type="button" class="chip${p.id === FP.plan ? " on" : ""}" data-fpplan="${esc(p.id)}">${esc(p.name)}</button>`).join("")}
+    ${canPlace() ? `<button type="button" class="ghost small" id="fp-edit" aria-pressed="${FP.edit}">${FP.edit ? "Done arranging" : "Arrange pins"}</button>` : ""}` : "";
+  if (!$("#fp-addwrap").innerHTML || !plans.length !== $("#fp-addwrap").dataset.first) {
+    $("#fp-addwrap").innerHTML = fpAddForm(!plans.length);
+    $("#fp-addwrap").dataset.first = String(!plans.length);
+  }
+  if (!plan) {
+    $("#fp-stage").innerHTML = !SESSION ? `<p class="help">Demo: on a lanpulse machine you can add a picture of the building here and put your places and mesh nodes on it.</p>`
+      : `<p class="help">No floor plan yet.${KIOSK ? "" : " Add a picture of the building below, then put your places (from the walk test) and your router's mesh nodes on it."}</p>`;
+    $("#fp-legend").innerHTML = $("#fp-card").innerHTML = $("#fp-tools").innerHTML = "";
+    return;
+  }
+  // the picture stays put between refreshes; only the pins are redrawn
+  let wrap = $("#fp-wrap");
+  if (!wrap || wrap.dataset.plan !== plan.id) {
+    $("#fp-stage").innerHTML = `<div id="fp-wrap" class="fp-wrap" data-plan="${esc(plan.id)}"><img class="fp-img" alt="${esc(plan.name)}" draggable="false"
+      src="api/floorplan/img/${esc(plan.id)}?t=${plan.t || 0}"><div id="fp-pins" class="fp-pins"></div></div>`;
+    wrap = $("#fp-wrap");
+  }
+  wrap.classList.toggle("editing", editing);
+  wrap.classList.toggle("armed", !!FP.armed);
+  const c = placeCtx(WK.results || LAST_SNAP?.extras?.walk?.spots || []);
+  const pins = Object.entries(d.pins || {}).filter(([, p]) => p.plan === plan.id);
+  const nodes = new Map(fpNodes().map((n) => [`n:${n.mac.toUpperCase()}`, n]));
+  $("#fp-pins").innerHTML = pins.map(([key, p]) => {
+    const isNode = key.startsWith("n:"), node = nodes.get(key);
+    const [st, why] = isNode ? (node ? fpNodeStatus(node) : ["none", "not in the router's list now"]) : placeStatus(key.slice(2), c);
+    const n = isNode ? 0 : (c.by.get(key.slice(2).toLowerCase()) || []).length;
+    return `<button type="button" class="fp-pin s-${st}${isNode ? " node" : ""}${FP.open === key ? " open" : ""}" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%"
+      data-fpkey="${esc(key)}" title="${esc([fpLabel(key), ...(Array.isArray(why) ? why : [why])].join("\n"))}">
+<span>${esc(fpLabel(key))}${n ? ` <em>${n}</em>` : ""}</span></button>`;
+  }).join("");
+  $("#fp-legend").innerHTML = `<p class="help fp-legend"><span class="fp-dot s-good"></span> good <span class="fp-dot s-fair"></span> OK
+    <span class="fp-dot s-poor"></span> poor / offline <span class="fp-dot s-none"></span> nothing measured yet · <span class="fp-dot sq s-good"></span> square = router / mesh node ·
+    A place's colour is the worst of its walk test, the best 2.4 GHz signal a laptop heard there (what a camera needs) and its devices' signal now.
+    ${canPlace() && !FP.edit ? "Tap a pin for details; <b>Arrange pins</b> to add or move them." : "Tap a pin for details."}</p>`;
+  // the open pin's card
+  const k = FP.open && d.pins?.[FP.open]?.plan === plan.id ? FP.open : null;
+  if (!k) $("#fp-card").innerHTML = "";
+  else if (k.startsWith("p:")) $("#fp-card").innerHTML = placeCard(k.slice(2), c) + (canPlace() ? `<p><button type="button" class="ghost small" data-fpunpin="${esc(k)}">Take ${esc(k.slice(2))} off the plan</button></p>` : "");
+  else {
+    const n = nodes.get(k), [st, why] = n ? fpNodeStatus(n) : ["none", "not in the router's list now"];
+    const clients = n ? mergedDevices(LAST_SNAP.extras || {}).filter((dv) => dv.online && dv.link?.node === n.name) : [];
+    const weak = clients.filter((dv) => dv.link?.rssi != null && dv.link.rssi < WEAK_RSSI);
+    $("#fp-card").innerHTML = `<div class="pl-card"><div class="pl-head"><b>📡 ${esc(fpLabel(k))}</b><span class="wk-v ${st === "none" ? "" : st}">${esc(why)}</span></div>
+      ${n ? `<p class="help">${[n.model, n.ip, n.role].filter(Boolean).map(esc).join(" · ")}</p>
+      <p>${clients.length} device${clients.length === 1 ? "" : "s"} connected${weak.length ? `, <span class="weak">${weak.length} with a weak signal</span>: ${weak.map((dv) => `${devLabel(dv)} (${Math.round(dv.link.rssi)} dBm${placeOf(dv) ? `, ${esc(placeOf(dv))}` : ""})`).join(", ")}` : ""}.</p>` : ""}
+      ${canPlace() ? `<button type="button" class="ghost small" data-fpunpin="${esc(k)}">Take it off the plan</button>` : ""}</div>`;
+  }
+  // arranging: what can still go on this plan
+  if (!editing) { $("#fp-tools").innerHTML = ""; return; }
+  const on = new Set(Object.keys(d.pins || {}));
+  const placeKeys = knownPlaces().map((p) => `p:${p}`), nodeKeys = [...nodes.keys()];
+  const chip = (key) => `<button type="button" class="chip${FP.armed === key ? " on" : ""}${on.has(key) ? " placed" : ""}" data-fparm="${esc(key)}">${key.startsWith("n:") ? "📡 " : "📍 "}${esc(fpLabel(key))}${on.has(key) ? " ✓" : ""}</button>`;
+  $("#fp-tools").innerHTML = `<div class="panel fp-tools-in">
+    <p><b>${FP.armed ? `Now tap the picture where ${esc(fpLabel(FP.armed))} is.` : "Pick a place or node, then tap the picture where it is."}</b>
+      <span class="help">Drag a pin to move it. ✓ = already on a plan (tapping again moves it here).</span></p>
+    ${placeKeys.length ? `<p class="fp-chips"><span class="help">Places</span> ${placeKeys.map(chip).join("")}</p>` : ""}
+    ${nodeKeys.length ? `<p class="fp-chips"><span class="help">Router / mesh nodes</span> ${nodeKeys.map(chip).join("")}</p>` : `<p class="help">Router / mesh nodes appear here once the router login is set (admin view).</p>`}
+    <form id="fp-newplace" class="fp-addrow"><label>New place <input id="fp-np" maxlength="60" placeholder="e.g. North parking lot"></label><button type="submit" class="ghost">Pin it</button></form>
+    ${SESSION?.signed_in ? `<p class="help">This picture: <button type="button" class="ghost small" data-fprename="${esc(plan.id)}">Rename</button>
+      <button type="button" class="ghost small" data-fpdel="${esc(plan.id)}">Remove picture</button></p>` : ""}
+  </div>`;
+}
+// position from a pointer event, as 0-1 across and down the picture
+function fpPos(e) {
+  const r = $("#fp-wrap .fp-img").getBoundingClientRect();
+  return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+}
+document.addEventListener("click", async (e) => {
+  if (VIEW !== "floorplan") return;
+  const t = e.target;
+  if (t.id === "fp-choose") return $("#fp-file").click();
+  const b = t.closest("[data-fpplan], #fp-edit, [data-fparm], [data-fpunpin], [data-fpdel], [data-fprename], .fp-pin");
+  if (b?.dataset.fpplan) { FP.plan = b.dataset.fpplan; FP.open = null; return fpDraw(); }
+  if (b?.id === "fp-edit") { FP.edit = !FP.edit; FP.armed = null; return fpDraw(); }
+  if (b?.dataset.fparm) { FP.armed = FP.armed === b.dataset.fparm ? null : b.dataset.fparm; return fpDraw(); }
+  if (b?.dataset.fpunpin) { FP.open = null; try { await fpPin({ key: b.dataset.fpunpin, remove: true }); } catch (err) { b.textContent = err.message; } return; }
+  if (b?.dataset.fprename) {
+    const p = fpData().plans.find((q) => q.id === b.dataset.fprename);   // renamed in place (no browser dialogs)
+    b.outerHTML = `<form class="fp-ren"><input id="fp-rn" maxlength="40" value="${esc(p?.name || "")}"> <button type="submit" class="ghost small">Save</button></form>`;
+    $("#fp-rn").focus();
+    return;
+  }
+  if (b?.dataset.fpdel) {
+    if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Click again: removes the picture and its pins"; return; }
+    const [r, j] = await api("api/floorplan/delete", { method: "POST", body: JSON.stringify({ id: b.dataset.fpdel }) });
+    if (!r.ok) { b.textContent = j.error || "Couldn't"; return; }
+    FP.plan = null; FP.open = null; await refresh(); return;
+  }
+  if (b?.classList.contains("fp-pin")) {
+    if (FP.dragged) { FP.dragged = false; return; }
+    FP.open = FP.open === b.dataset.fpkey ? null : b.dataset.fpkey;
+    fpDraw();
+    if (FP.open) $("#fp-card").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    return;
+  }
+  if (FP.armed && t.closest("#fp-wrap")) {
+    const key = FP.armed, pos = fpPos(e);
+    FP.armed = null;
+    try { await fpPin({ key, plan: FP.plan, ...pos }); } catch (err) { $("#fp-msg").textContent = err.message; }
+  }
+});
+document.addEventListener("submit", async (e) => {
+  if (e.target.id === "fp-newplace") {
+    e.preventDefault();
+    const p = $("#fp-np").value.replace(/\s+/g, " ").trim();
+    if (!p) return;
+    FP.armed = `p:${canonPlace(p)}`;
+    fpDraw();
+  } else if (e.target.classList.contains("fp-ren")) {
+    e.preventDefault();
+    const id = FP.plan, name = $("#fp-rn").value.trim();
+    const [r] = await api("api/floorplan/rename", { method: "POST", body: JSON.stringify({ id, name }) });
+    if (r.ok) await refresh();
+  }
+});
+// dragging pins while arranging (mouse, pen or finger)
+document.addEventListener("pointerdown", (e) => {
+  const pin = e.target.closest(".fp-wrap.editing .fp-pin");
+  if (!pin || VIEW !== "floorplan") return;
+  e.preventDefault();
+  FP.drag = { key: pin.dataset.fpkey, pin, x0: e.clientX, y0: e.clientY, moved: false };
+  try { pin.setPointerCapture(e.pointerId); } catch { /* not a real pointer */ }
+});
+document.addEventListener("pointermove", (e) => {
+  const d = FP.drag;
+  if (!d) return;
+  if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5) return;
+  d.moved = true;
+  const p = fpPos(e);
+  d.pin.style.left = `${p.x * 100}%`; d.pin.style.top = `${p.y * 100}%`;
+});
+document.addEventListener("pointerup", async (e) => {
+  const d = FP.drag;
+  if (!d) return;
+  FP.drag = null;
+  if (!d.moved) return;
+  FP.dragged = true;                         // swallow the click that follows this drag, and only that one
+  setTimeout(() => { FP.dragged = false; }, 0);
+  try { await fpPin({ key: d.key, plan: FP.plan, ...fpPos(e) }); } catch (err) { $("#fp-msg").textContent = err.message; }
+});
 
 function viewAlerts(x) {
   const v = $("#view");
