@@ -84,8 +84,10 @@ signed in with the administrator password (an HttpOnly session cookie).
 | `POST /api/device/identify` | anyone on the LAN | "Identify now": queue `{mac}` in `config/identify-now.json` and start a netcheck run (once a minute per device) |
 | `POST /api/presence` | anyone on the LAN | "Which one is it?": one ARP sweep by the tools service, `{t, present: [{ip, mac}]}` (shared for 4 s) |
 | `GET /api/walk/ping`, `GET /api/walk/down?mb=N`, `POST /api/walk/up` | anyone on the LAN | walk test: latency, download (up to 200 MB of random data, not compressed), upload (read and thrown away, up to 64 MB a request) |
-| `GET /api/walk`, `POST /api/walk/result` | anyone on the LAN | walk test results, kept in `config/walk.json` (last 500) |
-| `POST /api/walk/delete` | admin | `{id}` or `{all: true}` |
+| `GET /api/walk`, `POST /api/walk/result` | anyone on the LAN | walk test results, kept in `config/walk.json` (last 500 per network), each with the tester's IP and MAC so several devices can walk at once |
+| `POST /api/walk/turn` | anyone on the LAN | `{token, device}` takes the speed-test turn (45 s lease), `{token, done: true}` gives it back; two tests at once would share the link and each measure about half |
+| `POST /api/walk/delete`, `POST /api/walk/edit` | admin | delete `{id}`, `{device: MAC or IP}` or `{all: true}`; edit `{id, spot, device}` |
+| `GET /api/logs?days=1\|7\|30` | anyone on the LAN | the Logs page timeline (`collector/logs.py`): Kuma status changes and hourly latency, lanpulse check changes, network-check readings (`config/logs-readings.jsonl`, 31 days), speed tests, first-seen devices, walk tests |
 | `POST /api/floorplan/upload?name=` | admin | a floor plan picture as raw bytes (PNG/JPEG/WebP/GIF by content, up to 12 MB), `{id}` |
 | `GET /api/floorplan/img/<id>` | anyone on the LAN | the picture |
 | `POST /api/floorplan/rename`, `POST /api/floorplan/delete` | admin | `{id, name}` / `{id}` (delete also drops its pins) |
@@ -109,12 +111,19 @@ For those it writes a request to `config/requests/<id>.req`; a systemd path unit
 `netswitch.py` (root, on the host), which writes `<id>.res`, and the collector waits for it.
 Request types: `rename`, `monitors` (a network's device list), `alerts` (mute/unmute monitors, `watch`
 adds devices, `unwatch` removes them), `forget`, `confirm`, `reject`, `split`, `wifi_scan`, `wifi_join`
-`display` (screen off/on) and `identify` ("Identify now": queues the device, starts netcheck; a request
+`display` (screen off/on), `alert_details` (see below) and `identify` ("Identify now": queues the device, starts netcheck; a request
 that arrives mid-run makes netcheck start one more run when it finishes).
 
 Alert switches live in `config/alerts.json`: `muted_monitors` (netswitch: no notification attached, and
 the collector leaves them out of the snapshot, so they don't show on the dashboard), `checks_off` and
 `new_devices` (collector, read by `alerts.py`).
+
+Phone alerts with details: Uptime Kuma's own ntfy push only carries the monitor's name and "no reply".
+Every couple of minutes, when something changed, the collector sends `alert_details` {monitor id: text}
+(place, floor plan, connection and last signal, walk test at that place, address, MAC, site, dashboard
+link); netswitch keeps it as a `lanpulse-where` tag on each monitor and turns on Kuma's ntfy template
+(`ntfyUseTemplate`), which prints the tag under the message. Kuma reads tags and notification settings
+when it sends, so this needs no Kuma restart. A template someone wrote themselves is left alone.
 
 The Tools page (`?view=tools`: ping, traceroute, DNS, ARP table and more) is described in
 [network-tools.md](network-tools.md).
