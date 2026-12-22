@@ -913,3 +913,13 @@ button.linkbtn:disabled { opacity: .5; cursor: default; }
   touch-action: none; cursor: crosshair; background: #fff; margin: .4rem 0 .6rem; }
 .fp-sketch .fp-addrow { margin: .4rem 0; }
 .fp-sketch .spacer { flex: 1; }
+
+/* detail pages share the dashboard's blue: a rule under the page title, the page links as the dashboard's blue
+   buttons, and the chosen filter chip in the same blue (every theme). Action buttons (Test here, CSV) stay as they are. */
+body.detail header { border-bottom: 3px solid #12397a; margin-bottom: .9rem; }
+:root[data-theme="dark"] body.detail header { border-bottom-color: #3c62a0; }
+.view-bar > a.button, .view-bar > a.button.ghost { background: #12397a; border: 1px solid #3c62a0; color: #fff; font-weight: 600;
+  border-radius: 99px; padding: .45rem 1.05rem; box-shadow: 0 1px 2px #0a214840; }
+.view-bar > a.button:hover { background: #1a4a96; border-color: #6d8fca; }
+.view-bar > a.button:focus-visible { outline: 3px solid #6d8fca; outline-offset: 2px; }
+button.chip.on, :root[data-theme="dark"] button.chip.on { background: #12397a; border-color: #3c62a0; color: #fff; }

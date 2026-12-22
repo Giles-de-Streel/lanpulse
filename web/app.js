@@ -986,6 +986,7 @@ $("#settings form").addEventListener("submit", (e) => {
 });
 
 if (KIOSK) document.body.classList.add("kiosk");
+if (VIEW) document.body.classList.add("detail");   // detail pages: the dashboard's blue on their header and links
 $("#open-settings").addEventListener("click", openSettings);
 
 // Sleep: blank the screen until a key is pressed. On the lanpulse machine's own screen (the wall screen opens
