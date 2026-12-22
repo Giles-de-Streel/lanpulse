@@ -3633,14 +3633,142 @@ async function fpUpload(file, name) {
     out.innerHTML = `<span class="weak">${esc(err.message || err)}</span>`;
   }
 }
+// No floor plan to hand? Sketch one: drag to draw each room as a box (snapped to a grid), tap a room to name it,
+// say which side faces the street. Saved as a picture like any other floor plan. Rough is fine: pins only need
+// "about here".
+const SK = { rooms: [], sel: -1, drag: null };
+const SK_W = 1200, SK_H = 800, SK_G = 20;
+function skXY(e) {
+  const r = $("#sk-canvas").getBoundingClientRect(), snap = (v) => Math.round(v / SK_G) * SK_G;
+  return [snap(Math.min(SK_W, Math.max(0, (e.clientX - r.left) * SK_W / r.width))), snap(Math.min(SK_H, Math.max(0, (e.clientY - r.top) * SK_H / r.height)))];
+}
+function skDraw(clean) {
+  const c = $("#sk-canvas"), g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, SK_W, SK_H);
+  for (let x = 0; x <= SK_W; x += SK_G) { g.strokeStyle = x % 100 ? "#eef1f5" : "#dde3ea"; g.lineWidth = 1; g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, SK_H); g.stroke(); }
+  for (let y = 0; y <= SK_H; y += SK_G) { g.strokeStyle = y % 100 ? "#eef1f5" : "#dde3ea"; g.beginPath(); g.moveTo(0, y + .5); g.lineTo(SK_W, y + .5); g.stroke(); }
+  SK.rooms.forEach((r, i) => {
+    const on = !clean && i === SK.sel;
+    g.fillStyle = on ? "rgba(15,118,110,.10)" : "rgba(30,58,138,.04)"; g.fillRect(r.x, r.y, r.w, r.h);
+    g.strokeStyle = on ? "#0f766e" : "#333"; g.lineWidth = on ? 6 : 5; g.strokeRect(r.x, r.y, r.w, r.h);
+    if (r.name) {
+      g.fillStyle = "#444"; g.font = `${Math.max(16, Math.min(30, r.w / Math.max(4, r.name.length) * 1.6))}px sans-serif`;
+      g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(r.name, r.x + r.w / 2, r.y + r.h / 2, r.w - 10);
+    }
+  });
+  const d = SK.drag;
+  if (d?.moved) {
+    g.setLineDash([10, 8]); g.strokeStyle = "#0f766e"; g.lineWidth = 4;
+    g.strokeRect(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0)); g.setLineDash([]);
+  }
+  const front = $("#sk-front")?.value.trim();
+  if (front) {
+    g.fillStyle = "#1e3a8a"; g.font = "bold 26px sans-serif"; g.textAlign = "center"; g.textBaseline = "bottom";
+    g.fillText(`▼ ${front} ▼`, SK_W / 2, SK_H - 6);
+  }
+  const sel = SK.rooms[SK.sel];
+  $("#sk-room").hidden = !sel;
+  if (sel && document.activeElement !== $("#sk-name")) $("#sk-name").value = sel.name || "";
+  $("#sk-undo").disabled = !SK.rooms.length;
+}
+function skOpen() {
+  SK.rooms = []; SK.sel = -1; SK.drag = null;
+  $("#fp-sketch").hidden = false;
+  $("#sk-plan").value = $("#fp-name")?.value.trim() || "";
+  skDraw();
+  $("#fp-sketch").scrollIntoView({ block: "start", behavior: "smooth" });
+}
+function skBind() {
+  const c = $("#sk-canvas");
+  c.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    const [x, y] = skXY(e);
+    SK.drag = { x0: x, y0: y, x1: x, y1: y, moved: false, cx: e.clientX, cy: e.clientY };
+    try { c.setPointerCapture(e.pointerId); } catch { /* not a real pointer */ }
+  });
+  c.addEventListener("pointermove", (e) => {
+    const d = SK.drag;
+    if (!d) return;
+    [d.x1, d.y1] = skXY(e);
+    if (Math.hypot(e.clientX - d.cx, e.clientY - d.cy) > 6) d.moved = true;
+    if (d.moved) skDraw();
+  });
+  c.addEventListener("pointerup", (e) => {
+    const d = SK.drag;
+    if (!d) return;
+    SK.drag = null;
+    [d.x1, d.y1] = skXY(e);
+    const w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
+    if (d.moved && w >= SK_G && h >= SK_G) {
+      SK.rooms.push({ x: Math.min(d.x0, d.x1), y: Math.min(d.y0, d.y1), w, h, name: "" });
+      SK.sel = SK.rooms.length - 1;
+      skDraw();
+      $("#sk-name").value = "";
+      $("#sk-name").focus();
+      return;
+    }
+    // a tap: pick the smallest room under it (rooms can sit inside bigger ones), or none
+    const r = R => R.w * R.h, hit = SK.rooms.map((R, i) => [R, i]).filter(([R]) => d.x0 >= R.x && d.x0 <= R.x + R.w && d.y0 >= R.y && d.y0 <= R.y + R.h)
+      .sort((a, b) => r(a[0]) - r(b[0]))[0];
+    SK.sel = hit ? hit[1] : -1;
+    skDraw();
+  });
+  $("#sk-name").addEventListener("input", () => { const sel = SK.rooms[SK.sel]; if (sel) { sel.name = $("#sk-name").value.slice(0, 30); skDraw(); } });
+  $("#sk-front").addEventListener("input", () => skDraw());
+  $("#fp-sketch").addEventListener("click", async (e) => {
+    const id = e.target.closest("button")?.id;
+    if (id === "sk-undo") { SK.rooms.pop(); SK.sel = -1; skDraw(); }
+    else if (id === "sk-del") { SK.rooms.splice(SK.sel, 1); SK.sel = -1; skDraw(); }
+    else if (id === "sk-done") { SK.sel = -1; skDraw(); }
+    else if (id === "sk-cancel") { $("#fp-sketch").hidden = true; }
+    else if (id === "sk-save") {
+      SK.sel = -1; skDraw(true);
+      const blob = await new Promise((res) => $("#sk-canvas").toBlob(res, "image/png"));
+      const before = FP.plan, rooms = SK.rooms.filter((r) => r.name.trim());
+      await fpUpload(new File([blob], "sketch.png", { type: "image/png" }), $("#sk-plan").value.trim() || "Sketch");
+      if (FP.plan && FP.plan !== before) {
+        $("#fp-sketch").hidden = true;
+        // each named room becomes a place, pinned in its middle (unless that place is already on a plan)
+        const pinned = fpData().pins || {};
+        for (const r of rooms) {
+          const key = `p:${canonPlace(r.name.replace(/\s+/g, " ").trim())}`;
+          if (pinned[key]) continue;
+          try { await fpPin({ key, plan: FP.plan, x: +((r.x + r.w / 2) / SK_W).toFixed(4), y: +((r.y + r.h / 2) / SK_H).toFixed(4) }); } catch { /* leave it to place by hand */ }
+        }
+        $("#fp-msg").innerHTML = rooms.length ? "Added, with a pin for each named room. Pick more places or nodes below and tap where they are." : $("#fp-msg").innerHTML;
+      }
+    }
+  });
+}
+const SKETCH_HTML = `<div id="fp-sketch" class="panel fp-sketch" hidden>
+  <h3>Sketch the rooms</h3>
+  <p class="help">Drag to draw each room as a box (it snaps to the grid); tap a room to name or remove it. Leave space around the
+    building for outside spots (parking, doors, the garden). Rough is fine: pins only need "about here".</p>
+  <canvas id="sk-canvas" width="${SK_W}" height="${SK_H}"></canvas>
+  <div id="sk-room" class="fp-addrow" hidden><label>Room name <input id="sk-name" maxlength="30" placeholder="e.g. Kitchen, Hall, Office"></label>
+    <button type="button" class="ghost" id="sk-done">OK</button><button type="button" class="ghost" id="sk-del">Remove room</button></div>
+  <div class="fp-addrow"><label>Street side (written along the bottom) <input id="sk-front" maxlength="30" placeholder="e.g. Main St, front door"></label>
+    <label>Name of this plan <input id="sk-plan" maxlength="40" placeholder="Ground floor"></label></div>
+  <p class="fp-addrow"><button type="button" class="ghost" id="sk-undo">Undo last room</button><span class="spacer"></span>
+    <button type="button" class="ghost" id="sk-cancel">Cancel</button><button type="button" id="sk-save">Save as floor plan</button></p>
+</div>`;
 function fpAddForm(first) {
   if (!SESSION || KIOSK) return "";
+  const touch = matchMedia("(pointer: coarse)").matches;
   return `<details class="as-helper fp-add"${first ? " open" : ""}><summary>${first ? "Add a floor plan" : "+ Add another floor plan"}</summary><div class="panel">
-    <p class="help">A photo or drawing of the building, one per floor or area (e.g. <i>Ground floor</i>, <i>Outside</i>). A phone photo of the
-      fire-exit plan on the wall works; a screenshot of the property on a map is good for outside spots. PNG, JPEG or WebP; big photos are shrunk first.
-      Needs the administrator sign-in.</p>
-    <div class="fp-addrow"><label>Name <input id="fp-name" maxlength="40" placeholder="Ground floor"></label>
-      <button type="button" class="fp-file" id="fp-choose">Choose picture…</button><input id="fp-file" type="file" accept="image/*" hidden></div>
+    <p class="help">One per floor or area (e.g. <i>Ground floor</i>, <i>Outside</i>). No plan to hand? Any of these works:</p>
+    <ul class="help fp-ways">
+      <li><b>Sketch the rooms</b> here: boxes for rooms, with names. Quickest on a laptop, fine with a finger.</li>
+      <li><b>Take a photo</b> of a rough sketch on paper, or of the fire-exit plan on a wall.</li>
+      <li><b>Choose a picture</b> you have: a drawing, or a screenshot of the property on a map (good for outside spots).</li>
+    </ul>
+    <div class="fp-addrow"><label>Name <input id="fp-name" maxlength="40" placeholder="Ground floor"></label></div>
+    <div class="fp-addrow fp-ways-btns">
+      <button type="button" id="fp-sketch-btn">✏️ Sketch the rooms</button>
+      <button type="button" class="${touch ? "" : "ghost"}" id="fp-cam-btn">📷 Take a photo</button>
+      <button type="button" class="ghost" id="fp-choose">🖼 Choose a picture…</button>
+      <input id="fp-cam" type="file" accept="image/*" capture="environment" hidden><input id="fp-file" type="file" accept="image/*" hidden></div>
+    <p class="help">Needs the administrator sign-in. Big photos are shrunk before sending.</p>
   </div></details>`;
 }
 function viewFloorplan(x) {
@@ -3655,10 +3783,13 @@ function viewFloorplan(x) {
       <div id="fp-legend"></div>
       <div id="fp-card"></div>
       <div id="fp-tools"></div>
-      <div id="fp-addwrap"></div>`;
+      <div id="fp-addwrap"></div>
+      ${KIOSK ? "" : SKETCH_HTML}`;
     v.addEventListener("change", (e) => {
-      if (e.target.id === "fp-file" && e.target.files[0]) fpUpload(e.target.files[0], $("#fp-name")?.value.trim());
+      if ((e.target.id === "fp-file" || e.target.id === "fp-cam") && e.target.files[0])
+        fpUpload(e.target.files[0], $("#fp-name")?.value.trim() || (e.target.id === "fp-cam" ? "Photo" : ""));
     });
+    if ($("#sk-canvas")) skBind();
   }
   if (!FP.drag) fpDraw();
 }
@@ -3742,6 +3873,8 @@ document.addEventListener("click", async (e) => {
   if (VIEW !== "floorplan") return;
   const t = e.target;
   if (t.id === "fp-choose") return $("#fp-file").click();
+  if (t.id === "fp-cam-btn") return $("#fp-cam").click();
+  if (t.id === "fp-sketch-btn") return skOpen();
   const b = t.closest("[data-fpplan], #fp-edit, [data-fparm], [data-fpunpin], [data-fpdel], [data-fprename], .fp-pin");
   if (b?.dataset.fpplan) { FP.plan = b.dataset.fpplan; FP.open = null; return fpDraw(); }
   if (b?.id === "fp-edit") { FP.edit = !FP.edit; FP.armed = null; return fpDraw(); }
