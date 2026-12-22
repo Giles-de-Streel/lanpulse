@@ -64,6 +64,23 @@ they open in place with a Back button and return by themselves after 5 minutes.
   wired, Wi-Fi, weak signal, unnamed) and sortable columns. It opens on the devices online now;
   `?show=all` (the "All devices, including offline" link under the device column) opens on everything.
   A **Network tools** button opens the Tools page.
+  - **Group alike devices** (on by default, saved per browser) folds devices that look the same into
+    one row with a count, e.g. five *“Blink-Device”* or three *Probably smart-home gadget (Espressif)*.
+    Click the row to list them. Rows match on the name without an ID-like ending ("echoshow-bf0c…")
+    and the same maker, or on the same guess and maker. Names you gave yourself are never folded,
+    and searching shows every row.
+  - **Identify now** (end of the clues line, on the lanpulse machine) asks that device again straight
+    away instead of waiting for its weekly re-check: open telltale ports, certificate, web page, SNMP,
+    NetBIOS and the nmap fingerprint. The answer arrives in about a minute; the tooltip says when it
+    was last asked. Telltale ports: 62078 iPhone/iPad/Apple TV, 8060 Roku, 1400 Sonos, 8008+8009
+    Chromecast/Google TV, 55442/55443 Amazon Echo (Yeelight on other makers), 8123 Home Assistant,
+    6668 Tuya, 6053 ESPHome, 9999 Kasa, 9100/631/515 printer, 32400 Plex, 554 camera, 548 Mac,
+    3389 Remote Desktop, 445 file sharing; 7000, 1883/8883, 22 and 23 are listed as clues only.
+  - **Which one is it?** (on the lanpulse machine) sweeps the network every 5 seconds (one ARP sweep, which every
+    connected device answers, even ones that ignore ping) for up to 20 minutes. A device you unplug
+    shows under **Gone** after two missed sweeps (about 10 s); one you switch on shows under **Just
+    connected**. Battery cameras also appear when they wake. On a lanpulse machine without the sweep
+    it falls back to the device finder's scans (minutes).
 - **Wi-Fi signal**: every Wi-Fi client ranked weakest first, rated Excellent (≥ −50 dBm), Good (to −67),
   Fair (to −70), Weak (to −80) or Poor, with a per-access-point summary when there is more than one.
   Columns: device, IP address, MAC address, access point, signal and rating, all sortable; search matches

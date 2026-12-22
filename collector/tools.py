@@ -17,6 +17,8 @@ Protocol: one JSON request line in, one JSON reply line out:
   {"op":"run","tool":"ping","target":"…",…}      -> {"id": "…"}  (or {"error": "…"})
   {"op":"poll","id":"…","from":0}                 -> {"output": "…", "next": n, "done": bool, "code": n, "rows": […]}
   {"op":"stop","id":"…"}                          -> {"ok": true}
+  {"op":"presence"}                               -> {"t": …, "present": [{ip, mac}]}  one quick ARP sweep of the
+                                                     local network, for the Devices page's "Which one is it?"
 """
 import ipaddress, json, os, re, secrets, shutil, signal, socket, socketserver, subprocess, threading, time
 
@@ -487,6 +489,47 @@ def stop(req):
     return {"ok": True}
 
 
+# ------------------------------------------------------------------ presence ("Which one is it?")
+# Every device on the local network must answer ARP, even ones that ignore ping, so one arp-scan sweep
+# (a few seconds) shows what is connected right now. Results are shared for a few seconds, so several
+# open pages don't each start a sweep.
+_presence = {"t": 0, "res": None}
+_presence_lock = threading.Lock()
+
+
+def default_iface():
+    """The interface of the default route with the lowest metric (the cable when both cable and Wi-Fi are up)."""
+    best = None
+    try:
+        for line in open("/proc/net/route").read().splitlines()[1:]:
+            f = line.split()
+            if len(f) > 6 and f[1] == "00000000" and (best is None or int(f[6]) < best[0]):
+                best = (int(f[6]), f[0])
+    except (OSError, ValueError):
+        pass
+    return best and best[1]
+
+
+def presence():
+    with _presence_lock:
+        if _presence["res"] and time.time() - _presence["t"] < 4:
+            return _presence["res"]
+        exe, dev = which("arp-scan"), default_iface()
+        if not exe or not dev:
+            raise Bad("arp-scan isn't installed on the lanpulse machine (run box/setup.sh)." if not exe
+                      else "The lanpulse machine has no network connection.")
+        p = subprocess.run([exe, "--localnet", f"--interface={dev}", "--retry=2", "--quiet"],
+                           capture_output=True, text=True, timeout=30)
+        seen = {}
+        for line in p.stdout.splitlines():
+            m = re.match(r"^(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9A-Fa-f:]{17})\b", line)
+            if m:
+                seen.setdefault(m.group(2).lower(), m.group(1))
+        res = {"t": int(time.time()), "present": [{"ip": ip, "mac": mac} for mac, ip in seen.items()]}
+        _presence.update(t=time.time(), res=res)
+        return res
+
+
 class Handler(socketserver.StreamRequestHandler):
     def handle(self):
         try:
@@ -501,6 +544,8 @@ class Handler(socketserver.StreamRequestHandler):
                 res = poll(req)
             elif op == "stop":
                 res = stop(req)
+            elif op == "presence":
+                res = presence()
             else:
                 res = {"error": "unknown request"}
         except Bad as e:

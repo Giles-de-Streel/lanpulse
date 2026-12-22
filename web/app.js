@@ -1897,9 +1897,10 @@ function downloadCsv() {
 }
 const isoOrEmpty = (t) => (t ? new Date(t).toISOString() : "");
 
-function sortable(cols, rows, render, first) {
+function sortable(cols, rows, render, first, body) {
   // cols: [key, label, valueFn]; clicking a header sorts by it. first(row): optional group key that
   // always sorts ahead of the clicked column (e.g. online devices stay at the top).
+  // body(rows, render): optional, builds the table body itself (the Devices page groups alike devices).
   if (viewState.sort) {
     const c = cols.find((k) => k[0] === viewState.sort);
     if (c) rows.sort((a, b) => {
@@ -1913,7 +1914,7 @@ function sortable(cols, rows, render, first) {
   }
   const head = cols.map(([k, l]) => `<th data-k="${k}" class="sort${viewState.sort === k ? (viewState.dir > 0 ? " asc" : " desc") : ""}">${l}</th>`).join("");
   $("#v-table").innerHTML = rows.length
-    ? `<div class="scroll"><table class="view-table"><thead><tr>${head}</tr></thead><tbody>${rows.map(render).join("")}</tbody></table></div>`
+    ? `<div class="scroll"><table class="view-table"><thead><tr>${head}</tr></thead><tbody>${body ? body(rows, render) : rows.map(render).join("")}</tbody></table></div>`
     : `<p class="help">Nothing matches.</p>`;
   $("#v-table").querySelectorAll("th.sort").forEach((th) => th.addEventListener("click", () => {
     viewState.dir = viewState.sort === th.dataset.k ? -viewState.dir : 1;
@@ -1927,32 +1928,90 @@ const tsOf = (s) => (s ? Date.parse(String(s).replace(" ", "T") + (/[Z+]/.test(S
 const matches = (d) => !viewState.q || [d.name, d.hint, d.ip, d.mac, d.vendor, d.link?.node, d.link?.band && `${d.link.band} ghz`]
   .some((f) => f && String(f).toLowerCase().includes(viewState.q));
 
-// "Which one is it?": note what's online now, then the person unplugs the mystery device and the
-// page lists whatever has dropped off since. Kept in this browser tab only.
+// "Which one is it?": the lanpulse machine sweeps the network every few seconds (api/presence, an ARP
+// sweep that every connected device answers), so a device that is unplugged drops off within about
+// 10 s, and one that is switched on shows up as soon as it connects. Kept in this browser tab only.
+// Without the live sweep (an older lanpulse machine) it falls back to the device finder's scans.
+const FIND_EVERY = 5000, FIND_MISSES = 2, FIND_MAX_MS = 20 * 60_000;
 const finder = () => { try { return JSON.parse(sessionStorage.getItem("lp-find") || "null"); } catch { return null; } };
+const saveFinder = (f) => (f ? sessionStorage.setItem("lp-find", JSON.stringify(f)) : sessionStorage.removeItem("lp-find"));
+function finderRow(mac, all, live) {
+  const d = all.find((x) => (x.mac || "").toUpperCase() === mac);
+  const ip = live?.[mac] || d?.ip || "";
+  return `<li>${d ? devLabel(d) + renameBtn(d) : `<span class="help">not in the device list yet</span>`}
+    <span class="help mono">${esc(ip)} · ${esc(mac)}</span></li>`;
+}
 function finderPanel(all) {
   const f = finder();
-  if (!f) return `<p><button type="button" class="ghost" id="find-start">Which one is it?</button>
-    <span class="help">Find out which row is a device you can see: start, then unplug it or switch it off.</span></p>`;
-  const gone = all.filter((d) => !d.online && f.macs.includes((d.mac || "").toUpperCase()));
+  if (!f) return `<div id="finder"><p><button type="button" class="ghost" id="find-start">Which one is it?</button>
+    <span class="help">Find out which row is a device you can see: start, then unplug it or switch it off (or switch one on).</span></p></div>`;
   const mins = Math.round((Date.now() - f.t) / 60000);
-  return `<div class="finder">
-    <p><b>Watching for a device to drop off</b> <span class="help">(started ${mins} min ago with ${f.macs.length} online)</span>
+  if (!f.live) {                                   // fallback: the device finder's own scans (minutes)
+    const gone = all.filter((d) => !d.online && f.macs.includes((d.mac || "").toUpperCase()));
+    return `<div id="finder" class="finder">
+      <p><b>Watching for a device to drop off</b> <span class="help">(started ${mins} min ago with ${f.macs.length} online)</span>
+        <button type="button" class="ghost" id="find-stop">Stop</button></p>
+      ${gone.length ? `<p>Gone since then:</p><ul>${gone.map((d) => finderRow((d.mac || "").toUpperCase(), all)).join("")}</ul>`
+        : `<p class="help">Unplug the device or take its battery out now. It drops off here within about 5 minutes, as soon as the next scan misses it.</p>`}
+    </div>`;
+  }
+  const gone = (f.base || []).filter((m) => (f.miss?.[m] || 0) >= FIND_MISSES);
+  const came = Object.keys(f.came || {});
+  const secs = f.last ? Math.round((Date.now() - f.last) / 1000) : null;
+  return `<div id="finder" class="finder">
+    <p><b>Watching the network live</b> <span class="help">(started ${mins < 1 ? "just now" : `${mins} min ago`} ${f.base ? `with ${f.base.length} connected` : ""};
+      ${f.err ? `<span class="weak">${esc(f.err)}</span>` : secs == null ? "first sweep…" : `last sweep ${secs < 3 ? "just now" : `${secs} s ago`}`})</span>
       <button type="button" class="ghost" id="find-stop">Stop</button></p>
-    ${gone.length ? `<p>Gone since then:</p><ul>${gone.map((d) => `<li>${devLabel(d)}${renameBtn(d)}
-      <span class="help mono">${esc(d.ip || "")} · ${esc((d.mac || "").toUpperCase())}</span></li>`).join("")}</ul>
-      <p class="help">${gone.length > 1 ? "More than one went: plug yours back in and see which one comes back." : "That's the one. Plug it back in when you're done."}</p>`
-      : `<p class="help">Unplug the device or take its battery out now. It drops off here within about 5 minutes, as soon as the next scan misses it.</p>`}
+    ${gone.length ? `<p><b>Gone</b> since you started:</p><ul>${gone.map((m) => finderRow(m, all, f.ips)).join("")}</ul>` : ""}
+    ${came.length ? `<p><b>Just connected</b> (or woke up) since you started:</p><ul>${came.map((m) => finderRow(m, all, f.came)).join("")}</ul>` : ""}
+    <p class="help">${gone.length > 1 ? "More than one went: plug yours back in and see which one comes back."
+      : gone.length === 1 ? "That's the one. Plug it back in when you're done."
+      : came.length ? "Battery gadgets and cameras also connect when they wake up, so switch yours off and on again to be sure."
+      : "Unplug the device or switch it off now: it shows up under Gone within about 10 seconds. Or switch a device on and watch it appear."}</p>
   </div>`;
+}
+let FIND_TIMER = null;
+function drawFinder() {
+  const el = $("#finder");
+  if (el && LAST_SNAP) el.outerHTML = finderPanel(mergedDevices(LAST_SNAP.extras || {}));
+}
+async function finderSweep() {
+  FIND_TIMER = null;
+  let f = finder();
+  if (!f || !f.live || VIEW !== "devices") return;
+  if (Date.now() - f.t > FIND_MAX_MS) { saveFinder(null); drawFinder(); return; }
+  try {
+    const [r, j] = await api("api/presence", { method: "POST", body: "{}" });
+    if (!r.ok) throw new Error(j.error || `error ${r.status}`);
+    f = finder();
+    if (!f) return;
+    const now = Object.fromEntries((j.present || []).map((p) => [p.mac.toUpperCase(), p.ip]));
+    if (!f.base) { f.base = Object.keys(now); f.ips = now; }
+    for (const m of f.base) f.miss[m] = now[m] ? 0 : (f.miss[m] || 0) + 1;
+    for (const [m, ip] of Object.entries(now)) if (!f.base.includes(m)) f.came[m] = ip;
+    Object.assign(f, { last: Date.now(), err: null });
+  } catch (err) {
+    f = finder();
+    if (!f) return;
+    if (!f.base) { Object.assign(f, { live: false }); saveFinder(f); drawFinder(); return; }   // no live sweep here
+    f.err = "the last sweep failed, trying again";
+  }
+  saveFinder(f);
+  drawFinder();
+  if (!FIND_TIMER) FIND_TIMER = setTimeout(finderSweep, FIND_EVERY);
 }
 document.addEventListener("click", (e) => {
   if (e.target.id === "find-start") {
     const macs = mergedDevices(LAST_SNAP?.extras || {}).filter((d) => d.online && d.mac).map((d) => d.mac.toUpperCase());
-    sessionStorage.setItem("lp-find", JSON.stringify({ t: Date.now(), macs }));
-    render(LAST_SNAP);
+    saveFinder({ t: Date.now(), macs, live: true, base: null, miss: {}, came: {}, ips: {} });
+    drawFinder();
+    clearTimeout(FIND_TIMER);
+    finderSweep();
   } else if (e.target.id === "find-stop") {
-    sessionStorage.removeItem("lp-find");
-    render(LAST_SNAP);
+    clearTimeout(FIND_TIMER);
+    FIND_TIMER = null;
+    saveFinder(null);
+    drawFinder();
   }
 });
 
@@ -2002,10 +2061,105 @@ document.addEventListener("click", (e) => {
 }, true);
 
 // how the lanpulse machine identified it, shown under the name (the maker is already on the line above)
-function devClues(d) {
+function devClues(d, extra = "") {
   const c = (d.clues || []).filter((t) => !/^network chip made by /.test(t));
-  return c.length ? `<div class="dt-clues">${c.map(esc).join(" · ")}</div>` : "";
+  return c.length || extra ? `<div class="dt-clues">${c.map(esc).join(" · ")}${c.length && extra ? " · " : ""}${extra}</div>` : "";
 }
+
+// "Identify now": the lanpulse machine asks the device again straight away (ports, certificate, web page,
+// fingerprint), instead of waiting for its weekly re-check. The answer arrives with the next snapshot.
+const IDENT = {};                        // mac -> {asked (s), at (ms)}
+const IDENT_GIVE_UP = 5 * 60_000;
+const agoS = (t) => (t ? ago(new Date(t * 1000).toISOString()) : "");
+function identBtn(d) {
+  if (!canRename() || !d.mac || d.this_box) return "";
+  const k = d.mac.toUpperCase(), p = IDENT[k];
+  if (p && d.checked && d.checked >= p.asked) delete IDENT[k];
+  else if (p && Date.now() - p.at > IDENT_GIVE_UP) { delete IDENT[k]; return `<span class="dt-ident">No answer yet: it may be asleep. Try again later.</span>`; }
+  else if (p) return `<span class="dt-ident"><span class="spin"></span> checking it now… (about a minute)</span>`;
+  if (!d.online) return d.checked ? `<span class="dt-ident">last checked ${esc(agoS(d.checked))}</span>` : "";
+  return `<span class="dt-ident"><button type="button" class="linkbtn" data-ident="${esc(k)}"
+    title="Ask it again now: open ports, certificate, web page, fingerprint${d.checked ? ` (last asked ${esc(agoS(d.checked))})` : ""}">Identify now</button></span>`;
+}
+let IDENT_TIMER = null;
+function identWatch() {                  // refresh sooner while an answer is on its way
+  clearTimeout(IDENT_TIMER);
+  if (Object.keys(IDENT).length) IDENT_TIMER = setTimeout(async () => { await refresh(); identWatch(); }, 15_000);
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-ident]");
+  if (!b) return;
+  e.preventDefault();
+  const mac = b.dataset.ident;
+  b.disabled = true;
+  try {
+    const [r, j] = await api("api/device/identify", { method: "POST", body: JSON.stringify({ mac }) });
+    if (!r.ok) throw new Error(j.error || `error ${r.status}`);
+    IDENT[mac] = { asked: j.asked || Math.floor(Date.now() / 1000), at: Date.now() };
+    identWatch();
+    renderView(LAST_SNAP);
+  } catch (err) {
+    b.disabled = false;
+    b.insertAdjacentHTML("afterend", ` <span class="weak">${esc(err.message || err)}</span>`);
+  }
+});
+
+// Alike devices (five "Blink-Device", three Espressif gadgets) fold into one row that opens on a click.
+// Devices you named yourself are never folded. Off with the "Group alike devices" box (saved per browser).
+const groupOn = () => localStorage.getItem("lp-group") !== "0";
+const openGroups = new Set();
+function likeKey(d) {
+  if (d.named || d.this_box) return null;
+  if (d.name) {
+    // only an ID-like ending is dropped ("echoshow-bf0c…", "Ting-B3-83"), never "Model_3"; same maker too,
+    // so two different things sharing a name (a joke name copied to another device) stay apart
+    const base = d.name.replace(/[-_ .]?([0-9a-f]{6,}|\d{2,})$/i, "").trim();
+    if (base.length >= 3) return { k: `n:${base.toLowerCase()}|${d.vendor || ""}`, label: `<span class="reported">“${esc(base)}${base === d.name ? "" : "…"}”</span>` };
+  }
+  if (d.hint) return { k: `h:${d.hint}|${d.vendor || ""}`, label: `<span class="guess">Probably ${esc(d.hint)}</span>` };
+  if (d.vendor) return { k: `v:${d.vendor}`, label: `Unidentified · ${esc(d.vendor)}` };
+  return null;
+}
+function groupedBody(cols) {
+  return (rows, render) => {
+    if (!groupOn() || viewState.q) return rows.map(render).join("");
+    const keys = rows.map(likeKey), count = {};
+    keys.forEach((g) => { if (g) count[g.k] = (count[g.k] || 0) + 1; });
+    const done = new Set(), out = [];
+    rows.forEach((d, i) => {
+      const g = keys[i];
+      if (!g || count[g.k] < 2) return out.push(render(d));
+      if (done.has(g.k)) return;
+      done.add(g.k);
+      const members = rows.filter((_, j) => keys[j]?.k === g.k), on = members.filter((m) => m.online).length;
+      const open = openGroups.has(g.k), makers = [...new Set(members.map((m) => m.vendor).filter(Boolean))];
+      const ips = members.map((m) => m.ip).filter(Boolean).sort((a, b) => ipNum(a) - ipNum(b));
+      const last = members.map((m) => tsOf(m.last_seen)).filter(Boolean).sort().pop();
+      out.push(`<tr class="dgroup${on ? "" : " off"}" data-group="${esc(g.k)}">
+        <td><span class="sdot ${on ? "up" : ""}" title="${on} of ${members.length} online"></span></td>
+        <td class="dt-name"><button type="button" class="linkish" data-group="${esc(g.k)}" aria-expanded="${open}">${open ? "▾" : "▸"}</button>
+          ${g.label} <span class="chip">×${members.length}</span>
+          <div class="dt-sub">${on} of ${members.length} online${makers.length ? ` · ${makers.map(esc).join(", ")}` : ""}${open ? "" : " · click to list them"}</div></td>
+        <td class="dt-addr dt-wrap">${ips.slice(0, 4).map(esc).join(", ")}${ips.length > 4 ? " …" : ""}</td>
+        <td colspan="${cols - 4}"></td>
+        <td class="dt-seen">${last ? esc(ago(new Date(last).toISOString())) : ""}</td></tr>`);
+      if (open) out.push(...members.map((m) => render(m).replace(/^<tr class="/, '<tr class="gm ')));
+    });
+    return out.join("");
+  };
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("tr.dgroup, button[data-group]");
+  if (!b || e.target.closest("a, [data-rename], [data-ident]")) return;
+  const k = b.dataset.group;
+  openGroups.has(k) ? openGroups.delete(k) : openGroups.add(k);
+  renderView(LAST_SNAP);
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "dg-on") return;
+  localStorage.setItem("lp-group", e.target.checked ? "1" : "0");
+  renderView(LAST_SNAP);
+});
 
 function viewDevices(x) {
   const all = mergedDevices(x);
@@ -2023,8 +2177,10 @@ function viewDevices(x) {
   $("#v-summary").innerHTML = `<p class="help">${all.filter((d) => d.online).length} online now, ${all.length} seen in total.
     ${x.clients ? "Connection details come from the router." : "Connect your router (admin view) to see wired / 2.4 / 5 GHz and signal for each device."}
     ${canRename() ? "Click ✎ to rename a device." : "Names and makers come from the device finder (NetAlertX); rename devices there."}</p>
-    <p class="help name-key">Plain names are ones you gave · <span class="reported">“quoted”</span> names are what the device or router reports (not confirmed) · <span class="guess">Probably …</span> is the lanpulse machine's guess</p>
+    <p class="help name-key">Plain names are ones you gave · <span class="reported">“quoted”</span> names are what the device or router reports (not confirmed) · <span class="guess">Probably …</span> is the lanpulse machine's guess
+      · <label class="dg-toggle"><input type="checkbox" id="dg-on"${groupOn() ? " checked" : ""}> Group alike devices</label></p>
     ${canRename() ? finderPanel(all) : ""}`;
+  if (finder()?.live && !FIND_TIMER) FIND_TIMER = setTimeout(finderSweep, 300);   // carry on after a reload
   // fits the page width: guess and maker under the name, MAC under the IP, first/last seen together
   const withUse = rows.some((d) => d.usage), top = maxUsage(rows);
   sortable([
@@ -2038,12 +2194,13 @@ function viewDevices(x) {
       <td><span class="sdot ${d.online ? "up" : ""}" title="${d.online ? "online" : "offline"}"></span></td>
       <td class="dt-name" data-tip="${esc(clueText(d))}">${devLabel(d)}${renameBtn(d)} ${d.new ? `<span class="chip warn">new</span>` : ""}${d.this_box ? ` <span class="chip">the lanpulse machine</span>` : ""}
         <div class="dt-sub">${[d.name && d.hint ? `<i>looks like ${esc(d.hint)}</i>` : "", esc(d.vendor || ""),
-          d.random_mac ? `<span title="Phones and laptops often use a changing private address">private MAC</span>` : ""].filter(Boolean).join(" · ")}</div>${devClues(d)}</td>
+          d.random_mac ? `<span title="Phones and laptops often use a changing private address">private MAC</span>` : ""].filter(Boolean).join(" · ")}</div>${devClues(d, identBtn(d))}</td>
       <td class="dt-addr">${esc(d.ip || "")}<div class="dt-sub mono">${esc((d.mac || "").toUpperCase())}</div></td>
       <td class="dt-wrap">${conn(d)}</td>
       <td>${d.link?.rssi != null ? `<span class="${d.link.rssi < weakAt ? "weak" : ""}">${Math.round(d.link.rssi)} dBm</span>` : ""}</td>
       ${withUse ? `<td class="dt-wrap">${usageHtml(d.usage, top)}</td>` : ""}
-      <td class="dt-seen">${esc(d.last_seen ? ago(d.last_seen) : "")}<div class="dt-sub">${d.first_seen ? `first ${esc(ago(d.first_seen))}` : ""}</div></td></tr>`, offline);
+      <td class="dt-seen">${esc(d.last_seen ? ago(d.last_seen) : "")}<div class="dt-sub">${d.first_seen ? `first ${esc(ago(d.first_seen))}` : ""}</div></td></tr>`, offline,
+    groupedBody(6 + (withUse ? 1 : 0)));
   CSV = { name: "devices",                  // rows is now in the order shown
     head: ["Online", "Name", "Name source", "Looks like", "Maker", "IP", "MAC", "Connection", "Access point", "Band (GHz)", "Signal (dBm)", "New", "First seen", "Last seen"],
     rows: rows.map((d) => [d.online ? "yes" : "no", d.name || d.hint || "", d.name ? (d.named ? "you" : "reported") : d.hint ? "guess" : "",

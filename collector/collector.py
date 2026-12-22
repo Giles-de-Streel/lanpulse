@@ -1535,6 +1535,22 @@ class SettingsAPI(BaseHTTPRequestHandler):
                 _router_cache["t"] = 0                       # ask the router now, not at the next 5-minute mark
             WAKE.set()
             return self._send(200, {"ok": True, **wifi_live_status()})
+        if path == "/api/presence":                          # "Which one is it?": who is connected right now
+            res = tools_call({"op": "presence"})
+            return self._send(200 if "error" not in res else (503 if res.get("missing") else 400), res)
+        if path == "/api/device/identify":                   # "Identify now": check one device again, no sign-in
+            mac = str(req.get("mac") or "").strip().lower()
+            if not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
+                return self._send(400, {"error": "That isn't a MAC address"})
+            last = _identify_asked.get(mac, 0)
+            if time.time() - last < 60:
+                return self._send(200, {"ok": True, "asked": int(last), "again": True})
+            res = host_request({"type": "identify", "macs": [mac]}, wait=20)
+            if res is None:
+                return self._send(504, {"error": "The lanpulse machine didn't answer in time"})
+            if res.get("ok"):
+                _identify_asked[mac] = res.get("asked") or time.time()
+            return self._send(200 if res.get("ok") else 400, res)
         if path in ("/api/tools/run", "/api/tools/poll", "/api/tools/stop"):   # no sign-in needed
             res = tools_call({**req, "op": path.rsplit("/", 1)[1]})
             return self._send(200 if "error" not in res else (503 if res.get("missing") else 400), res)
@@ -1605,6 +1621,9 @@ def os_update_status():
     if st.get("state") in ("checking", "installing") and time.time() - (st.get("started") or 0) > 3 * 3600:
         st["state"] = "failed"                               # cut off (a power cut or restart mid-update)
     return st
+
+
+_identify_asked = {}          # mac -> when "Identify now" was last asked (one request a minute per device)
 
 
 def host_request(req, wait=45):

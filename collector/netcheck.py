@@ -890,6 +890,7 @@ def time_sources():
 
 def main():
     global NETWORK, STATE
+    RUN_START = time.time()
     try:
         import netswitch                                    # same folder
         NETWORK = netswitch.ensure()
@@ -968,6 +969,13 @@ def main():
             json.dump(data, f, indent=1)
         os.chmod(tmp, mode)
         os.replace(tmp, path)
+    try:                         # "Identify now" asked for while this run was going: run again straight away
+        import identify
+        if any(t > RUN_START for t in identify.now_queue().values()):
+            subprocess.run(["systemd-run", "--quiet", "--collect", "--on-active=5", "systemctl", "start",
+                            "lanpulse-netcheck.service"], timeout=20, capture_output=True)
+    except Exception as e:
+        print(f"identify queue: {e}", file=sys.stderr)
     if "--print" in sys.argv:
         for c in checks:
             print(f"{c['status']:8} {c['name']}: {c['summary']}")

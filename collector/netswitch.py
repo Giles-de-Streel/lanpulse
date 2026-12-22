@@ -1300,10 +1300,33 @@ def handle_os_update(req):
     return {"ok": False, "error": "unknown action"}
 
 
+def handle_identify(req):
+    """Devices page "Identify now": queue the device for identify.py and start a netcheck run now."""
+    macs = [str(m).lower() for m in (req.get("macs") or []) if re.fullmatch(r"([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", str(m))]
+    if not macs:
+        return {"ok": False, "error": "That isn't a MAC address"}
+    path = os.path.join(CONF, "identify-now.json")
+    q = read_json(path, {})
+    q = q if isinstance(q, dict) else {}
+    now = time.time()
+    q = {m: t for m, t in q.items() if now - float(t or 0) < 1800}
+    if len(q) >= 20 and not set(macs) <= set(q):
+        return {"ok": False, "error": "Already checking 20 devices: try again in a few minutes"}
+    for m in macs[:5]:
+        q[m] = now
+    write_json(path, q)
+    rc, _ = run(["systemctl", "is-active", "--quiet", "lanpulse-netcheck.service"], timeout=10)
+    run(["systemctl", "start", "--no-block", "lanpulse-netcheck.service"], timeout=10)
+    # a run already going may be past the identify step: netcheck.py starts another one when it finishes
+    return {"ok": True, "asked": int(now), "busy": rc == 0}
+
+
 def handle(req):
     kind = req.get("type")
     if kind == "display":
         return handle_display(req)
+    if kind == "identify":
+        return handle_identify(req)
     if kind == "os_update":
         return handle_os_update(req)
     nets = load()

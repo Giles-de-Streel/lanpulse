@@ -6,14 +6,17 @@ Runs on the lanpulse machine (as root, from netcheck.py). Clues, best first:
   - the security certificate on its web ports (443/8443): Blink Sync Modules, Ring and others name
     themselves there even though their network chip only says "Amazon" (cached per device for a week)
   - an nmap OS fingerprint for devices that announce nothing (cached per device for a week)
+  - which telltale ports it has open (62078 = iPhone/iPad, 8060 = Roku, 8009 = Chromecast, 6668 = Tuya ...)
   - the maker of the network chip (from the MAC address), translated into plain words
   - their makers' own local discovery (discover.py): Kasa, Govee, WiZ, Yeelight, LIFX, Tuya, WS-Discovery
   - DHCPv6 (from dhcpsniff.py): IPv6 name, vendor tag, and an ID that links a new private MAC to a known device
   - when it is online (two weeks of hourly samples): always on, comes and goes daily, or rarely seen
 Each device gets "hint" (a short "probably ..." label) and "clues" (the evidence, for the details view).
+"Identify now" on the Devices page queues a device in config/identify-now.json (netswitch.py writes it);
+the next run checks those devices first, skipping the weekly caches.
 Nothing here changes the device; it only listens and asks politely.
 """
-import json, os, re, socket, ssl, subprocess, sys, time, urllib.request
+import html, json, os, re, socket, ssl, subprocess, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 MDNS_KINDS = {   # service type -> (what it means, TXT key holding a friendly name, TXT key holding a model)
@@ -143,7 +146,7 @@ def ssdp_scan(seconds=4):
                 x = urllib.request.urlopen(url, timeout=2).read(30000).decode(errors="replace")
             except Exception:
                 continue
-            get = lambda k: ((re.search(rf"<{k}>([^<]{{1,80}})</{k}>", x) or [None, None])[1] or "").strip() or None
+            get = lambda k: html.unescape(((re.search(rf"<{k}>([^<]{{1,80}})</{k}>", x) or [None, None])[1] or "").strip()) or None
             info = {"name": get("friendlyName"), "maker": get("manufacturer"), "model": get("modelName")}
             if any(info.values()):
                 found[ip] = info
@@ -182,6 +185,62 @@ CERT_HINTS = [   # text in the certificate's subject or issuer (lower-case) -> p
     ("sonos", "Sonos speaker"), ("philips hue", "Philips Hue bridge"), ("ecobee", "ecobee thermostat"),
 ]
 CERT_TTL, CERT_PER_RUN = 7 * 86400, 8
+
+# Telltale ports: (ports, any|all, rank, plain words or None for a clue only, what the port is).
+# Rank as in identify(): lower = more specific. Only connects (no data sent); a device that answers
+# on 62078 is an Apple mobile device even when it hides behind a private MAC address.
+PORT_SIGNS = [
+    ((62078,), "any", 2.6, "iPhone, iPad or Apple TV", "Apple device sync"),
+    ((8060,), "any", 3.1, "Roku streaming player or Roku TV", "Roku remote control"),
+    ((1400,), "any", 3.1, "Sonos speaker", "Sonos control"),
+    ((8008, 8009), "all", 3.3, "Chromecast / Google TV or Nest speaker", "Google Cast"),
+    ((55442, 55443), "any", None, None, "Echo / Yeelight control"),     # decided with the maker below
+    ((8123,), "any", 4.4, "Home Assistant server", "Home Assistant"),
+    ((6668,), "any", 4.5, "Tuya-based smart plug, bulb or switch", "Tuya local control"),
+    ((6053,), "any", 4.5, "ESPHome smart-home device", "ESPHome"),
+    ((9999,), "any", 4.5, "TP-Link Kasa smart plug or bulb", "Kasa control"),
+    ((9100, 631, 515), "any", 5.5, "printer", "printing"),
+    ((32400,), "any", 6.0, "Plex media server", "Plex"),
+    ((554,), "any", 6.5, "camera or video recorder", "video stream (RTSP)"),
+    ((548,), "any", 8.0, "Mac (file sharing on)", "Apple file sharing"),
+    ((3389,), "any", 8.5, "Windows PC (Remote Desktop on)", "Remote Desktop"),
+    ((445,), "any", 8.7, "computer or NAS (file sharing on)", "Windows file sharing"),
+    ((7000,), "any", None, None, "AirPlay"),
+    ((1883, 8883), "any", None, None, "MQTT smart-home messages"),
+    ((22,), "any", None, None, "SSH logins"),
+    ((23,), "any", None, None, "Telnet (old, unencrypted remote login)"),
+]
+SIGN_PORTS = sorted({p for ports, *_ in PORT_SIGNS for p in ports})
+
+
+def ports_scan(ip, timeout=0.8):
+    """Which SIGN_PORTS accept a connection (a plain TCP connect, nothing sent). [] when none."""
+    def one(port):
+        try:
+            with socket.create_connection((ip, port), timeout=timeout):
+                return port
+        except OSError:
+            return None
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        return [p for p in pool.map(one, SIGN_PORTS) if p]
+
+
+def port_clues(open_ports, vendor):
+    """(clue or None, [(rank, words)]) from the open telltale ports."""
+    if not open_ports:
+        return None, []
+    have, said, cands = set(open_ports), [], []
+    amazon = "amazon" in (vendor or "").lower()
+    for ports, mode, rank, words, what in PORT_SIGNS:
+        hit = [p for p in ports if p in have]
+        if not hit or (mode == "all" and len(hit) < len(ports)):
+            continue
+        said.append(f"{'/'.join(map(str, hit))} ({what})")
+        if ports == (55442, 55443):
+            cands.append((3.4, "Amazon Echo (smart speaker)") if amazon else (4.6, "Yeelight smart light"))
+        elif words:
+            cands.append((rank, words))
+    return ("open ports: " + ", ".join(said)) if said else None, cands
 
 
 def _cert_names(ip, port):
@@ -277,25 +336,34 @@ def identify(devs, state):
         if inf.get("duid"):
             duids.setdefault(inf["duid"], []).append(mac)
     by_mac = {(x.get("mac") or "").lower(): x for x in devs}
+    asked = now_queue()                                        # "Identify now" from the Devices page
+    forced = [d for d in online if d["mac"].lower() in asked and not d.get("this_box")]
+    fmacs = {d["mac"] for d in forced}
     rclients = router_names(with_ip=True)
     rnames = {mac: n for mac, (n, _) in rclients.items()}
     cache = state.setdefault("identify_os", {})
-    need = [d for d in online if not d.get("name") and not d.get("this_box") and d["ip"] not in mdns
-            and d["ip"] not in ssdp and now - (cache.get(d["mac"]) or {}).get("t", 0) > OS_TTL][:OS_PER_RUN]
+    need = forced + [d for d in online if d["mac"] not in fmacs and not d.get("name") and not d.get("this_box")
+                     and d["ip"] not in mdns and d["ip"] not in ssdp
+                     and now - (cache.get(d["mac"]) or {}).get("t", 0) > OS_TTL][:max(0, OS_PER_RUN - len(forced))]
     for ip, fp in os_scan([d["ip"] for d in need]).items():
         mac = next(d["mac"] for d in need if d["ip"] == ip)
         cache[mac] = {"t": now, "os": fp}
     for d in need:                              # no answer: remember that too, so it isn't re-scanned every run
-        cache.setdefault(d["mac"], {"t": now, "os": None})
+        if (cache.get(d["mac"]) or {}).get("t") != now:
+            cache[d["mac"]] = {"t": now, "os": (cache.get(d["mac"]) or {}).get("os") if d["mac"] in fmacs else None}
     # ask unnamed devices directly (certificate, web page, SNMP, NetBIOS), several at once, weekly per device
     state.pop("identify_cert", None)            # replaced by identify_probe
     probes = state.setdefault("identify_probe", {})
-    todo = [d for d in online if not d.get("name") and not d.get("this_box") and d["ip"] not in ssdp
-            and now - (probes.get(d["mac"]) or {}).get("t", 0) > CERT_TTL][:PROBE_PER_RUN]
+    # named devices too (a name like "ubuntu" says little), and older results from before the port check
+    todo = forced + [d for d in online if d["mac"] not in fmacs and not d.get("this_box") and d["ip"] not in ssdp
+                     and (now - (probes.get(d["mac"]) or {}).get("t", 0) > CERT_TTL
+                          or "ports" not in (probes.get(d["mac"]) or {}))][:max(0, PROBE_PER_RUN - len(forced))]
     if todo:
         with ThreadPoolExecutor(max_workers=8) as pool:
             for d, res in zip(todo, pool.map(lambda d: probe(d["ip"]), todo)):
                 probes[d["mac"]] = {"t": now, **res}
+    if asked:
+        now_done(asked, {d["mac"].lower() for d in forced})
     ieee = {}
     if any(not d.get("vendor") or d["vendor"].startswith("(") for d in online) or enabled_ieee():
         try:
@@ -401,6 +469,12 @@ def identify(devs, state):
         if p.get("netbios"):
             clues.append(f'computer name "{p["netbios"]}" (Windows networking)')
             cands.append((8, f'Windows PC or NAS "{p["netbios"]}"'))
+        pc, pcands = port_clues(p.get("ports"), d.get("vendor"))
+        if pc:
+            clues.append(pc)
+            cands += pcands
+        if p.get("t"):
+            d["checked"] = int(p["t"])           # when the lanpulse machine last asked it directly
         fp = (cache.get(d["mac"]) or {}).get("os")
         if fp:
             clues.append(f"network fingerprint: {fp}")
@@ -424,6 +498,36 @@ def identify(devs, state):
             d["hint"] = min(cands, key=lambda c: c[0])[1]
         if clues:
             d["clues"] = clues
+
+
+# ---------------------------------------------------------------- "Identify now" queue
+NOW_FILE = os.path.join(os.environ.get("APP", "/opt/monitor"), "config", "identify-now.json")
+NOW_MAX_AGE = 30 * 60      # a device that stays offline is dropped from the queue after this
+
+
+def now_queue():
+    """{mac (lower-case): time asked} for devices someone asked to identify now."""
+    try:
+        q = json.load(open(NOW_FILE))
+        return {str(k).lower(): float(v) for k, v in q.items()} if isinstance(q, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def now_done(asked, checked):
+    """Drop the devices just checked (and old entries); keep ones asked for while this run was going."""
+    q, now = now_queue(), time.time()
+    keep = {m: t for m, t in q.items() if now - t < NOW_MAX_AGE and not (m in checked and t <= asked.get(m, 0))}
+    try:
+        if keep:
+            tmp = NOW_FILE + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(keep, f)
+            os.replace(tmp, NOW_FILE)
+        elif os.path.exists(NOW_FILE):
+            os.remove(NOW_FILE)
+    except OSError as e:
+        print(f"identify: queue: {e}", file=sys.stderr)
 
 
 def router_names(with_ip=False):
@@ -612,7 +716,8 @@ def netbios_name(ip):
 
 def probe(ip):
     """Everything the lanpulse machine can ask a device directly. A few seconds each; cached for a week per device."""
-    return {"cert": cert_scan(ip), "http": http_info(ip), "snmp": snmp_descr(ip), "netbios": netbios_name(ip)}
+    return {"cert": cert_scan(ip), "http": http_info(ip), "snmp": snmp_descr(ip), "netbios": netbios_name(ip),
+            "ports": ports_scan(ip)}
 
 
 # full IEEE registry: also the finer MA-M / MA-S blocks, so fewer devices show an unknown maker

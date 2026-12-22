@@ -81,6 +81,8 @@ signed in with the administrator password (an HttpOnly session cookie).
 | `GET /api/settings`, `POST /api/router` | admin | lanpulse machine settings and the router login (`config/settings.json`, never served) |
 | `GET`/`POST /api/network` | admin | this network: rename, device list, forget, confirm/reject, Wi-Fi scan and join |
 | `POST /api/device/name` | admin | name a device found on the network |
+| `POST /api/device/identify` | anyone on the LAN | "Identify now": queue `{mac}` in `config/identify-now.json` and start a netcheck run (once a minute per device) |
+| `POST /api/presence` | anyone on the LAN | "Which one is it?": one ARP sweep by the tools service, `{t, present: [{ip, mac}]}` (shared for 4 s) |
 | `GET`/`POST /api/alerts` | admin | the Alerts page: on/off per watched device and check, new-device alerts, watch / stop watching |
 | `POST /api/alerts/test` | admin | send a test push to each ntfy topic |
 | `GET`/`POST /api/https` | admin | HTTPS on/off: reloads the web server with `box/caddy/http.caddy` or `https.caddy` through its admin socket (`caddy-ctl/admin.sock`), saves the choice as `caddy-ctl/https-on` |
@@ -96,7 +98,8 @@ For those it writes a request to `config/requests/<id>.req`; a systemd path unit
 `netswitch.py` (root, on the host), which writes `<id>.res`, and the collector waits for it.
 Request types: `rename`, `monitors` (a network's device list), `alerts` (mute/unmute monitors, `watch`
 adds devices, `unwatch` removes them), `forget`, `confirm`, `reject`, `split`, `wifi_scan`, `wifi_join`
-and `display` (screen off/on).
+`display` (screen off/on) and `identify` ("Identify now": queues the device, starts netcheck; a request
+that arrives mid-run makes netcheck start one more run when it finishes).
 
 Alert switches live in `config/alerts.json`: `muted_monitors` (netswitch: no notification attached, and
 the collector leaves them out of the snapshot, so they don't show on the dashboard), `checks_off` and
