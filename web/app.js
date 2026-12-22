@@ -499,7 +499,6 @@ function render(snap) {
   }
   document.querySelectorAll("[data-router-signin]").forEach((b) => (b.onclick = startRouterSignin));
   renderDetails(snap.extras || {});
-  clampNotes();
   renderJump();
   const net = (snap.extras || {}).network;
   $("#net-info").textContent = net ? `On ${net.name}${net.kind ? ` · ${net.kind === "Wi-Fi" ? `Wi-Fi${net.ssid ? ` ${net.ssid}` : ""}` : "cable"}` : ""}` : "";
@@ -524,10 +523,9 @@ function render(snap) {
   else $("#warning").textContent = failed.length ? `Some data couldn't be read: ${failed.map((f) => f.name).join(", ")}` : "";
 }
 
-// ---------------------------------------------------------------- jump links, long notes (not the wall screen)
+// ---------------------------------------------------------------- jump links (not the wall screen)
 // A row of section links that stays in view: each group with its state and number of checks, the device
 // list (only where it sits below the groups) and Details. The section being read is highlighted.
-const openNotes = new Set();          // tiles whose long note was opened with "More"; survives the refresh
 
 function renderJump() {
   const nav = $("#jump-nav");
@@ -572,30 +570,9 @@ document.addEventListener("click", (e) => {
   if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
 });
 
-// Working tiles show two lines of their note, with a More button only where text is cut off.
-// Anything that needs a look is always shown in full.
-function clampNotes() {
-  if (KIOSK) return;
-  document.querySelectorAll("#groups .note-more").forEach((b) => b.remove());
-  document.querySelectorAll("#groups .tile.up.has-note").forEach((t) => {
-    const m = $(".meta", t), open = openNotes.has(t.id);
-    m.classList.add("clamp");
-    const cut = m.scrollHeight > m.clientHeight + 2;
-    m.classList.toggle("clamp", !open);
-    if (!cut) return;
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "note-more"; b.textContent = open ? "Less" : "More";
-    b.setAttribute("aria-expanded", String(open));
-    b.setAttribute("aria-label", `${open ? "Less" : "More"} about ${$(".name", t).textContent}`);
-    b.onclick = () => { open ? openNotes.delete(t.id) : openNotes.add(t.id); clampNotes(); $(".note-more", t)?.focus(); markJump(); };
-    m.after(b);
-  });
-}
-
 if (!KIOSK) {
-  let frame = 0, resized = false;
-  const queue = (e) => { resized ||= e.type === "resize"; frame ||= requestAnimationFrame(() => {
-    frame = 0; if (resized) { resized = false; clampNotes(); } markJump(); }); };
+  let frame = 0;
+  const queue = () => { frame ||= requestAnimationFrame(() => { frame = 0; markJump(); }); };
   addEventListener("scroll", queue, { passive: true });
   addEventListener("resize", queue);
 }

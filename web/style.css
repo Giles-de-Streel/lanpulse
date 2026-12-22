@@ -12,7 +12,6 @@
 /* text size: chosen with the A A A A switch; everything is sized in rem, so it all scales */
 :root[data-size="s"] { font-size: 87.5%; }
 :root[data-size="l"] { font-size: 115%; }
-:root[data-size="xl"] { font-size: 130%; }
 /* high contrast: the ◐ Contrast button; black/white with deeper status colours, in either theme */
 :root[data-contrast="high"][data-theme="light"] {
   --bg: #fff; --card: #fff; --text: #000; --muted: #1f1f1f; --line: #000;
@@ -402,6 +401,11 @@ body.has-side .layout { grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr)
 .sd-ip { color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
 .sd-link { grid-column: 2 / -1; color: var(--muted); font-size: .78rem; display: flex; justify-content: space-between; gap: .6rem; min-width: 0; }
 .sd-link > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* full text off the wall screen: long names and connection lines wrap instead of ending in "…"
+   (the wall screen keeps one line per device so its list fits the screen) */
+body:not(.kiosk) .sd-name { white-space: normal; overflow-wrap: anywhere; }
+body:not(.kiosk) .sd-link { flex-wrap: wrap; }
+body:not(.kiosk) .sd-link > span:first-child { white-space: normal; overflow-wrap: anywhere; }
 .sd-mac { flex: none; font-size: .74rem; letter-spacing: .01em; }
 .sd-more { margin-top: .45rem; font-size: .85rem; font-weight: 600; color: #0f766e; text-decoration: none; }
 .sd-more:hover { text-decoration: underline; }
@@ -669,11 +673,7 @@ body:not(.kiosk) .side { margin-right: 0; }
 .jump i.up { background: var(--up); } .jump i.down { background: var(--down); } .jump i.pending { background: var(--pending); }
 :is(.group, .side, #details) h2:focus { outline: none; } /* focused by script after a jump, not a control */
 body:not(.kiosk) .tile { scroll-margin-top: 4rem; }        /* banner links to a tile stop below the jump links */
-.meta.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.note-more { margin-top: .15rem; padding: 0; background: none; color: #0f766e; font-size: .85rem; font-weight: 600; border-radius: 4px; }
-.note-more:hover { text-decoration: underline; }
-:root[data-theme="dark"] .note-more { color: #7fd6cb; }
-:root[data-contrast="high"] :is(.note-more, .jump) { color: var(--text); }
+:root[data-contrast="high"] .jump { color: var(--text); }
 @container page (width > 62.5rem) {
   .jump-side { display: none; }                            /* the device list is already beside the groups */
   body:not(.kiosk) .side { top: 3.2rem; max-height: calc(100vh - 4rem); }

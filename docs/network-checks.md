@@ -204,7 +204,7 @@ choices. A URL parameter overrides the saved choice, which is handy for the kios
 | Switch | Choices | URL parameter | Saved as |
 |---|---|---|---|
 | Light / Dark | light, dark | `?theme=light` or `?theme=dark` | `lp-theme` |
-| Text size (A A A A) | small, normal, large, extra large | `?size=s`, `m`, `l` or `xl` | `lp-size` |
+| Text size (A A A) | small, normal, large | `?size=s`, `m` or `l` (an old saved `xl` becomes large) | `lp-size` |
 | ◐ Contrast | black and white with deeper status colours, in either theme | `?contrast=high` or `?contrast=normal` | `lp-contrast` |
 
 ## Wall screen fits the screen

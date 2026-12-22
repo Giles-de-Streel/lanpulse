@@ -16,10 +16,11 @@
       try { t = q || localStorage.getItem("lp-theme"); } catch (e) { t = q; }
       if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       document.documentElement.dataset.theme = t;
-      // text size: ?size=s|m|l|xl, else the saved choice, else normal
+      // text size: ?size=s|m|l, else the saved choice, else normal ("xl" was removed: it becomes large)
       var z = new URLSearchParams(location.search).get("size");
       try { z = z || localStorage.getItem("lp-size"); } catch (e) {}
-      document.documentElement.dataset.size = /^(s|m|l|xl)$/.test(z || "") ? z : "m";
+      if (z === "xl") z = "l";
+      document.documentElement.dataset.size = /^(s|m|l)$/.test(z || "") ? z : "m";
       // high contrast: ?contrast=high|normal, else the saved choice
       var c = new URLSearchParams(location.search).get("contrast");
       try { c = c || localStorage.getItem("lp-contrast"); } catch (e) {}
@@ -50,7 +51,6 @@
         <label title="Small text"><input type="radio" name="size" value="s" aria-label="Small text"> <span style="font-size:.8em">A</span></label>
         <label title="Normal text"><input type="radio" name="size" value="m" aria-label="Normal text"> A</label>
         <label title="Large text"><input type="radio" name="size" value="l" aria-label="Large text"> <span style="font-size:1.2em">A</span></label>
-        <label title="Extra large text"><input type="radio" name="size" value="xl" aria-label="Extra large text"> <span style="font-size:1.4em">A</span></label>
       </fieldset>
       <button type="button" id="contrast-btn" class="theme-switch contrast-btn" aria-pressed="false" title="High contrast: black and white with stronger colours">◐ Contrast</button>
       <button type="button" id="pause-btn" class="pause-btn" hidden title="Stop the wall screen refreshing and paging while you look at it">⏸ Pause</button>
