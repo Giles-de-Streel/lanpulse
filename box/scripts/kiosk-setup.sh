@@ -53,6 +53,15 @@ autologin-user=$KUSER
 autologin-user-timeout=0
 autologin-session=${SESSION:-xfce}
 EOF
+    # lightdm.conf overrides lightdm.conf.d, and the Mint/Ubuntu installer's "log in automatically" writes
+    # autologin-user=<installer's user> there: turn those lines off or that user logs in, not the kiosk
+    LDM=${LDM:-/etc/lightdm/lightdm.conf}
+    LDM_KEYS='autologin-(user|user-timeout|session)[[:space:]]*='
+    if [ -f "$LDM" ] && grep -qE "^[[:space:]]*$LDM_KEYS" "$LDM"; then
+      [ -e "$LDM.before-kiosk" ] || cp -p "$LDM" "$LDM.before-kiosk"
+      sed -i -E "s/^[[:space:]]*($LDM_KEYS)/#\1/" "$LDM"
+      echo "   turned off the automatic login set in $LDM (original saved as $LDM.before-kiosk)"
+    fi
     ;;
   gdm|gdm3)
     CONF=/etc/gdm3/custom.conf; [ -d /etc/gdm3 ] || CONF=/etc/gdm/custom.conf
