@@ -51,7 +51,7 @@ MDNS_CLUES = {   # service types that are worth mentioning but don't say what th
     "_ssh._tcp": "accepts SSH logins", "_http._tcp": "has a web page", "_device-info._tcp": None,
 }
 VENDOR_HINTS = [   # maker of the network chip (lower-case prefix) -> plain words
-    ("amazon", "Amazon device (Echo, Fire TV, Ring, Blink or Kindle)"), ("immedia", "Blink camera or Sync Module"), ("shenzhen intellirocks", "Govee smart light"),
+    ("amazon", "Amazon device (Echo, Fire TV, Ring, Blink or Kindle)"), ("immedia", "Blink camera or Sync Module"), ("shenzhen intellirocks", "Govee device (light, sensor or hub)"),
     ("espressif", "smart-home gadget (Espressif Wi-Fi chip)"), ("tuya", "Tuya smart plug or bulb"),
     ("ring llc", "Ring doorbell or camera"), ("google", "Google / Nest device"), ("nest labs", "Nest device"),
     ("apple", "Apple device"), ("samsung", "Samsung device"), ("roku", "Roku"), ("sonos", "Sonos speaker"),
@@ -66,6 +66,9 @@ VENDOR_HINTS = [   # maker of the network chip (lower-case prefix) -> plain word
     ("azurewave", "PC, laptop or gadget (AzureWave Wi-Fi module)"), ("murata", "phone or gadget (Murata Wi-Fi module)"),
     ("texas instruments", "smart-home gadget (TI chip)"), ("universal electronics", "remote control / smart-home hub"),
 ]
+PRIVATE_MAKERS = {   # address blocks the IEEE lists only as "Private", confirmed on real devices -> (maker, plain words)
+    "60:74:f4": ("Govee", "Govee device (light, sensor or hub)"),
+}
 OS_HINTS = [   # nmap OS fingerprint text (lower-case) -> plain words; first match wins
     ("espressif", "smart-home gadget (Espressif Wi-Fi chip)"), ("esp8266", "smart-home gadget (Espressif Wi-Fi chip)"),
     ("android", "Android phone, tablet or TV"), ("apple ios", "iPhone or iPad"), ("iphone", "iPhone or iPad"),
@@ -480,11 +483,16 @@ def identify(devs, state):
             clues.append(f"network fingerprint: {fp}")
             os_words = plain(OS_HINTS, fp)
             if os_words:
-                cands.append((10 if os_words != "Linux-based device" else 12, os_words))
+                # which chip it uses says less than who made it (11)
+                cands.append((12 if os_words == "Linux-based device" else 11.2 if "Espressif" in os_words else 10, os_words))
             elif not re.match(r"(linux|microsoft|windows|apple|mac os|freebsd|openbsd|netbsd|android|vxworks|embedded)", fp, re.I):
                 cands.append((11.5, fp))         # a named product, e.g. "OSRAM Lightify ZigBee gateway" (after the maker)
         vendor_words = plain(VENDOR_HINTS, d.get("vendor"))
-        if d.get("vendor") and d["vendor"] not in ("Private",) and not d["vendor"].startswith("("):
+        hidden = PRIVATE_MAKERS.get(d["mac"].lower()[:8])
+        if hidden and (not d.get("vendor") or d["vendor"] == "Private" or d["vendor"].startswith("(")):
+            d["vendor"], vendor_words = hidden
+            clues.append(f"address block used by {hidden[0]} (officially registered as private)")
+        elif d.get("vendor") and d["vendor"] not in ("Private",) and not d["vendor"].startswith("("):
             clues.append(f"network chip made by {d['vendor']}")
         elif d.get("vendor") == "Private":
             clues.append("maker hidden (registered as private)")
