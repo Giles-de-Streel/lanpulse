@@ -43,7 +43,8 @@ points, NetAlertX's device list including the router's MAC) become a known netwo
    A new network gets a starter list (router, internet, name lookups). The lanpulse machine's own services (dashboard, NetAlertX, Speedtest Tracker) are checked on every network: they're added by themselves, belong to the lanpulse machine rather than a network, and can't be removed or duplicated by a network's list.
 3. **Dashboard title** = the network's name.
 4. **Speed test straight away:** on arriving at a network (new or returning) the lanpulse machine runs a speed test
-   instead of waiting up to 4 hours for the schedule, unless one already ran during this visit. A test uses
+   instead of waiting up to 4 hours for the schedule, unless one already ran during this visit. On a new install it runs as soon as
+   Speedtest Tracker is ready (within about 10 minutes). A test uses
    about 1 GB: set `NETCHECK_SPEED_ON_ARRIVAL=0` in `/opt/monitor/lanpulse.env` on metered connections.
 5. **Baselines** (public IP, Wi-Fi access points, normal speed, which devices are new) are per network.
 6. **Router logins** are per network.

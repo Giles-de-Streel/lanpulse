@@ -903,6 +903,7 @@ def _ensure(verbose):
         update_netalertx()
         sync_kuma(nets, base)
         publish(nets, True)
+        speedtest_on_arrival(nets)          # does nothing once this visit has had its test
         if verbose:
             print(json.dumps({"id": nets["current"], "changed": False, "name": nets["networks"][nets["current"]]["name"]}))
         return {"id": nets["current"], **nets["networks"][nets["current"]]}
@@ -929,14 +930,13 @@ def _ensure(verbose):
                                                    f"{', '.join(best['reasons'])})" if best and best['level'] == 'maybe' else ""))
     n["evaluated"] = now
     learn(n, o, now)
-    prev = _enter(nets, nid, o, now)
+    _enter(nets, nid, o, now)
     nets["signature"] = sig
     save(nets)
     update_netalertx()
     sync_kuma(nets, base)
     publish(nets, True)
-    if prev != nid:
-        speedtest_on_arrival(n)
+    speedtest_on_arrival(nets)
     if verbose:
         print(json.dumps({"id": nid, "name": n["name"], "match": n.get("match"), "candidate": n.get("candidate")}, indent=1))
     return {"id": nid, **n}
@@ -997,27 +997,37 @@ SPEED_PHP = ('require "vendor/autoload.php"; $app = require "bootstrap/app.php";
              'echo App\\Actions\\Ookla\\RunSpeedtest::run()->id;')
 
 
-def speedtest_on_arrival(n):
+def speedtest_on_arrival(nets):
     """Arriving on a network (new or returning): run a speed test straight away instead of waiting up
-    to 4 hours for the schedule, unless one already ran during this visit. A test uses about 1 GB of
-    data; NETCHECK_SPEED_ON_ARRIVAL=0 in lanpulse.env turns this off (metered connections)."""
+    to 4 hours for the schedule, unless one already ran during this visit. Tried again on later runs until
+    one has started: during a first install the network is noticed before Speedtest Tracker is ready.
+    n["speed_visit"] (the visit's start time) records that this visit is settled, so a test that fails isn't
+    repeated every 10 minutes. A test uses about 1 GB of data; NETCHECK_SPEED_ON_ARRIVAL=0 in lanpulse.env
+    turns this off (metered connections)."""
+    n = nets["networks"][nets["current"]]
     if lp_env("NETCHECK_SPEED_ON_ARRIVAL", "1").lower() in ("0", "false", "no", "off") or not os.path.exists(SPEED_DB):
         return False
-    since = (n.get("periods") or [[time.time()]])[-1][0]
+    since = (n.get("periods") or [[int(time.time())]])[-1][0]
+    if n.get("speed_visit") == since:
+        return False
     try:
         con = sqlite3.connect(f"file:{SPEED_DB}?mode=ro", uri=True, timeout=10)
         busy = con.execute("SELECT count(*) FROM results WHERE created_at >= datetime(?, 'unixepoch') "
                            "AND lower(status) NOT IN ('failed', 'skipped')", (int(since) - 60,)).fetchone()[0]
         con.close()
     except sqlite3.Error as e:
-        log(f"speed test check failed: {e}")
+        log(f"speed test check failed (will retry): {e}")
         return False
     if busy:
+        n["speed_visit"] = since
+        save(nets)
         return False
     rc, out = run(["docker", "exec", "-u", "abc", "-w", "/app/www", "speedtest-tracker", "php", "-r", SPEED_PHP], timeout=90)
     if rc != 0:
-        log(f"couldn't start a speed test: {out.strip()[-200:]}")
+        log(f"couldn't start a speed test (will retry): {out.strip()[-200:]}")
         return False
+    n["speed_visit"] = since
+    save(nets)
     log(f"speed test started for {n.get('name')} (result {out.strip()[-12:]})")
     # show the result without waiting for the next 10-minute check
     run(["systemd-run", "--quiet", "--collect", "--on-active=150", "systemctl", "start", "lanpulse-netcheck.service"], timeout=20)
