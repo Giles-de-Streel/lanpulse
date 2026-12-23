@@ -617,6 +617,9 @@ def check_speed():
             return True
         return any(a - 600 <= t <= (b or time.time()) + 600 for a, b in periods)
     rows = [r for r in rows if here(r[4])]
+    # a test that hasn't finished is neither a result nor a failure
+    going = [r for r in rows if str(r[0]).lower() in ("waiting", "started", "checking", "benchmarking", "running")]
+    rows = [r for r in rows if r not in going]
     hist = []
     for status, ping, down, up, created, data in rows:
         ok = str(status).lower() in ("completed", "success", "1")
@@ -632,6 +635,7 @@ def check_speed():
                      "up_mbps": round(up * 8 / 1e6, 1) if up else None, **extra})
     if not hist:
         return result("speed", "Internet speed", "pending",
+                      "The first speed test on this network is running" if going else
                       "No speed tests on this network yet. Speedtest Tracker runs one every few hours"), {"history": []}
     good = [h for h in hist if h["ok"] and h["down_mbps"]]
     last = hist[-1]

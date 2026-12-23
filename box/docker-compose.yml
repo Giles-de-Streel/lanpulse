@@ -70,6 +70,7 @@ services:
       - ./collector:/app:ro,z
       - ./data:/data:z
       - ./uptime-kuma:/kuma:ro,z      # read-only: maps monitors to IPs for router link info
+      - ./speedtest-tracker:/speedtest:ro,z   # read-only: shows a speed test's result as soon as it ends
       - ./config:/config:z            # settings saved from the dashboard (router login); never served
       - ./tools-run:/tools:z          # socket of the network tools service on the lanpulse machine (Tools page)
       - ./caddy:/caddy:ro,z           # the web server's two configs, loaded when HTTPS is switched on/off

@@ -1029,9 +1029,7 @@ def speedtest_on_arrival(nets):
     n["speed_visit"] = since
     save(nets)
     log(f"speed test started for {n.get('name')} (result {out.strip()[-12:]})")
-    # show the result without waiting for the next 10-minute check
-    run(["systemd-run", "--quiet", "--collect", "--on-active=150", "systemctl", "start", "lanpulse-netcheck.service"], timeout=20)
-    return True
+    return True          # the collector shows the result as soon as the test ends (fresh_speed)
 
 
 def merge(nets, src, dst, why=None, auto=False):

@@ -109,6 +109,42 @@ def kuma_targets():
     return out
 
 
+def fresh_speed(rep):
+    """Put the newest speed test into the netcheck report. netcheck.py only runs every 10 minutes; reading
+    Speedtest Tracker's results here shows a finished test on the next snapshot instead. Any problem
+    leaves the report as netcheck.py wrote it."""
+    db = os.environ.get("SPEED_DB", "/speedtest/database.sqlite")
+    if not os.path.exists(db):
+        return
+    try:
+        import netcheck
+        if not netcheck.enabled("speed"):
+            return
+        nets = json.load(open(os.path.join(CONFIG_DIR, "networks.json")))
+        nid = nets.get("current")
+        if nid != (rep.get("network") or {}).get("id"):
+            return                                 # just moved: wait for netcheck.py to report on the new network
+        n = nets["networks"][nid]
+        if n.get("periods"):
+            n["periods"][-1][1] = time.time()      # this visit is still going on
+        netcheck.NETWORK = n
+        os.environ["NETCHECK_SPEED_DB"] = db
+        c, x = netcheck.check_speed()
+        if not c or x is None:
+            return
+        if c["status"] in ("warn", "down") and c["id"] in netcheck.HINTS:
+            c["hint"] = netcheck.HINTS[c["id"]]
+        checks = rep["checks"]
+        at = next((i for i, o in enumerate(checks) if o["id"] == "speed"), None)
+        if at is None:
+            checks.insert(1 if checks and checks[0]["id"] == "uplink" else 0, c)
+        else:
+            checks[at] = c
+        rep.setdefault("extras", {})["speed"] = x
+    except Exception as e:
+        log(f"speed results: {e}")
+
+
 def source_netcheck():
     """Network health checks written by netcheck.py on the host (data/netcheck.json)."""
     path = os.path.join(os.environ.get("PUBLISH_FILE_DIR", "/data"), "netcheck.json")
@@ -117,6 +153,8 @@ def source_netcheck():
     rep = json.load(open(path))
     age = time.time() - datetime.datetime.fromisoformat(rep["generated"]).timestamp()
     stale = age > 30 * 60
+    if not stale:
+        fresh_speed(rep)
     items = [{"id": f"net-{c['id']}", "name": c["name"], "kind": "netcheck",
               "status": "unknown" if stale else c["status"],
               "note": ("(out of date) " if stale else "") + c["summary"], "message": c["summary"],
